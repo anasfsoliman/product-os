@@ -1,0 +1,225 @@
+import "server-only";
+import { saveWorkspace } from "./persistence.ts";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { Provider, Mapping } from "../lib/integration-types.ts";
+import { requireUser, sameOrigin } from "./auth.ts";
+import { db, audit, rateLimit } from "./db.ts";
+import { origin, providerApproved } from "./config.ts";
+import { safeError } from "./http.ts";
+import {
+  startOAuth,
+  finishOAuth,
+  disconnect,
+  permissions,
+} from "./connectors/oauth.ts";
+import { notionTasks, discover, schema } from "./connectors/notion.ts";
+import { validateMapping } from "./connectors/notion-model.ts";
+import { readSources } from "./connectors/readonly.ts";
+import {
+  prepareWrite,
+  executeWrite,
+  initializeOrder,
+} from "./notion-writes.ts";
+import { checkFeatures } from "./feature-check.ts";
+import { generate } from "./generation.ts";
+import { unseal } from "./crypto.ts";
+export async function handle(req: Request, path: string[]) {
+  const requestId = crypto.randomUUID();
+  let userId = "";
+  try {
+    const user = await requireUser();
+    userId = user.id;
+    const key = path.join("/");
+    const url = new URL(req.url);
+    if (req.method !== "GET") sameOrigin(req);
+    await rateLimit(user.id, key, ["generate", "feature-check"].includes(key) ? 3 : 60);
+    let body: any = {};
+    if (req.method === "POST" || req.method === "PUT") {
+      const text = await req.text();
+      if (text.length > 1500000) throw Error("invalid_request");
+      body = text ? JSON.parse(text) : {};
+    }
+    let result: any;
+    if (req.method === "GET" && key === "state") {
+      const { rows } = await db().query(
+        "SELECT data,version FROM workspace_state WHERE user_id=$1",
+        [user.id],
+      );
+      result = rows[0] || { data: null, version: 0 };
+    } else if (req.method === "PUT" && key === "state") {
+      const s = body.data;
+      if (
+        s?.schema !== 1 ||
+        !Array.isArray(s.features) ||
+        !Array.isArray(s.documents) ||
+        !Array.isArray(s.requests) ||
+        !Array.isArray(s.activity) ||
+        !Array.isArray(s.todos) ||
+        s.todos.length ||
+        !Number.isInteger(body.version)
+      )
+        throw Error("invalid_request");
+      // Only Product OS documents/features persist here. Notion tasks never enter this table.
+      const safe = { ...s, todos: [], taskOrder: undefined };
+      result = await saveWorkspace(
+        (sql, values) => db().query(sql, values),
+        user.id,
+        safe,
+        body.version,
+      );
+      await audit(user.id, "workspace.saved", { version: result.version });
+    } else if (req.method === "GET" && key === "connections") {
+      const { rows } = await db().query(
+        "SELECT provider,status,last_sync,last_error,settings FROM connections WHERE user_id=$1",
+        [user.id],
+      );
+      result = Provider.options.map((p) => ({
+        provider: p,
+        status: "disconnected",
+        ...rows.find((r) => r.provider === p),
+        approved: providerApproved(p),
+        permissions: permissions[p],
+      }));
+    } else if (req.method === "POST" && path[0] === "connect") {
+      const p = Provider.parse(path[1]);
+      if (body.approved !== true) throw Error("approval_required");
+      result = { url: await startOAuth(user.id, p) };
+    } else if (req.method === "GET" && path[0] === "oauth") {
+      const p = Provider.parse(path[1]);
+      await finishOAuth(user.id, p, url);
+      return NextResponse.redirect(origin() + "/#Integrations");
+    } else if (req.method === "POST" && path[0] === "disconnect") {
+      const p = Provider.parse(path[1]);
+      if (body.approved !== true) throw Error("approval_required");
+      result = await disconnect(user.id, p);
+    } else if (req.method === "POST" && path[0] === "settings") {
+      const p = Provider.parse(path[1]);
+      if (p === "notion") {
+        const map = Mapping.parse(body.mapping);
+        validateMapping(map, await schema(user.id, map.dataSourceId));
+        await db().query(
+          "UPDATE connections SET settings=jsonb_set(settings,'{mapping}',$3::jsonb) WHERE user_id=$1 AND provider=$2",
+          [user.id, p, JSON.stringify(map)],
+        );
+      } else {
+        const settings = z
+          .object({
+            query: z.string().max(500).optional(),
+            includeTeamContext: z.boolean().optional(),
+            teamId: z.string().regex(/^\d+$/).optional(),
+            assigneeId: z.string().regex(/^\d+$/).optional(),
+            lookbackDays: z.number().int().min(1).max(30).optional(),
+          })
+          .strict()
+          .parse(body);
+        await db().query(
+          "UPDATE connections SET settings=$3 WHERE user_id=$1 AND provider=$2",
+          [user.id, p, JSON.stringify(settings)],
+        );
+      }
+      await audit(user.id, "connection.mapping.updated", { provider: p });
+      result = { saved: true };
+    } else if (req.method === "GET" && key === "notion/discover") {
+      result = await discover(user.id);
+    } else if (req.method === "GET" && key === "notion/schema") {
+      result = await schema(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("id")),
+      );
+    } else if (req.method === "GET" && key === "tasks") {
+      const { tasks, map, definition } = await notionTasks(user.id);
+      result = {
+        tasks,
+        mapping: map,
+        schema: definition,
+        syncedAt: new Date().toISOString(),
+      };
+    } else if (req.method === "POST" && path[0] === "sync") {
+      const p = Provider.parse(path[1]);
+      result =
+        p === "notion"
+          ? await notionTasks(user.id)
+          : (await readSources(user.id, p)).coverage;
+    } else if (req.method === "POST" && key === "proposals") {
+      result = await prepareWrite(user.id, body);
+    } else if (req.method === "POST" && key === "initialize-order") {
+      result = await initializeOrder(user.id);
+    } else if (req.method === "POST" && key === "approve") {
+      const input = z
+        .object({
+          id: z.string().uuid(),
+          hash: z.string().length(64),
+          approved: z.literal(true),
+        })
+        .strict()
+        .parse(body);
+      result = await executeWrite(
+        user.id,
+        input.id,
+        input.hash,
+        input.approved,
+      );
+    } else if (req.method === "POST" && key === "feature-check") {
+      result = await checkFeatures(user.id);
+    } else if (req.method === "POST" && key === "generate") {
+      result = await generate(user.id);
+    } else if (req.method === "GET" && key === "suggestions") {
+      const { rows } = await db().query(
+        "SELECT id,encrypted_payload,status FROM suggestions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 500",
+        [user.id],
+      );
+      result = rows.map((r) => ({
+        id: r.id,
+        status: r.status,
+        ...unseal<object>(r.encrypted_payload, user.id + ":suggestion"),
+      }));
+    } else if (req.method === "POST" && key === "dismiss") {
+      const id = z.string().uuid().parse(body.id);
+      await db().query(
+        "UPDATE suggestions SET status='dismissed' WHERE user_id=$1 AND id=$2 AND status='suggested'",
+        [user.id, id],
+      );
+      await audit(user.id, "suggestion.dismissed", { suggestionId: id });
+      result = { dismissed: true };
+    } else if (req.method === "GET" && key === "health") {
+      await db().query("SELECT 1");
+      result = { database: "available", requestId };
+    } else
+      return NextResponse.json(
+        { error: "not_found", requestId },
+        { status: 404 },
+      );
+    return NextResponse.json(result, {
+      headers: { "Cache-Control": "no-store", "X-Request-ID": requestId },
+    });
+  } catch (error) {
+    const message =
+      error instanceof z.ZodError ? "invalid_request" : safeError(error);
+    // Intentionally log only a bounded error code and correlation ID, never provider bodies.
+    console.error(
+      JSON.stringify({ event: "request_failed", requestId, error: message }),
+    );
+    if (userId)
+      await audit(userId, "request.failed", {
+        requestId,
+        error: message,
+      }).catch(() => {});
+    return NextResponse.json(
+      { error: message, requestId },
+      {
+        status:
+          message === "unauthorized"
+            ? 401
+            : message === "forbidden"
+              ? 403
+              : message === "conflict" || message === "source_changed"
+                ? 409
+                : message === "rate_limited"
+                  ? 429
+                  : 400,
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
+  }
+}
