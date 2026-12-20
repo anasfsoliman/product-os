@@ -11,11 +11,11 @@ export const REQUEST_STATUS = z.enum([
   "In progress (design)", "In progress (tech)", "In testing", "Ready for release",
   "In release", "Delivered",
 ]);
-const FEATURE_STATUS = z.enum([
+export const FEATURE_STATUS = z.enum([
   "Pending estimation", "Pending timeline", "Planned", "In progress (design)",
   "In progress (tech)", "In testing", "Ready for release", "In release", "Delivered",
 ]);
-const PROJECT_STATUS = z.enum([
+export const PROJECT_STATUS = z.enum([
   "Unaddressed", "In discussion", "In progress", "Blocked", "On hold", "Live",
 ]);
 const CATEGORY = z.enum(CATEGORIES);

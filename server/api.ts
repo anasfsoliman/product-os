@@ -47,6 +47,21 @@ import {
   proposeGithubStoryLink,
   executeGithubStoryLink,
 } from "./github-links.ts";
+import {
+  listSpaces,
+  listFolders,
+  listFolderlessLists,
+  listFields,
+  listStatuses,
+  saveDraftImportConfig,
+  approveAndRunImport,
+  listImportConfigs,
+} from "./connectors/clickup-import.ts";
+import {
+  runTransitionalSync,
+  listConflicts,
+  resolveConflict,
+} from "./clickup-sync.ts";
 import { unseal } from "./crypto.ts";
 export async function handle(req: Request, path: string[]) {
   const requestId = crypto.randomUUID();
@@ -233,6 +248,63 @@ export async function handle(req: Request, path: string[]) {
         input.hash,
         input.approved,
       );
+    } else if (req.method === "GET" && key === "clickup/discover/spaces") {
+      result = await listSpaces(
+        user.id,
+        z.string().min(1).parse(url.searchParams.get("teamId")),
+      );
+    } else if (req.method === "GET" && key === "clickup/discover/folders") {
+      result = await listFolders(
+        user.id,
+        z.string().min(1).parse(url.searchParams.get("spaceId")),
+      );
+    } else if (req.method === "GET" && key === "clickup/discover/lists") {
+      result = await listFolderlessLists(
+        user.id,
+        z.string().min(1).parse(url.searchParams.get("spaceId")),
+      );
+    } else if (req.method === "GET" && key === "clickup/discover/fields") {
+      result = await listFields(
+        user.id,
+        z.string().min(1).parse(url.searchParams.get("listId")),
+      );
+    } else if (req.method === "GET" && key === "clickup/discover/statuses") {
+      result = await listStatuses(
+        user.id,
+        z.string().min(1).parse(url.searchParams.get("listId")),
+      );
+    } else if (req.method === "POST" && key === "clickup/import-configs") {
+      result = await saveDraftImportConfig(user.id, body);
+    } else if (req.method === "GET" && key === "clickup/import-configs") {
+      result = await listImportConfigs(
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+      );
+    } else if (req.method === "POST" && key === "clickup/import-configs/approve") {
+      const input = z
+        .object({ configId: z.string().uuid() })
+        .strict()
+        .parse(body);
+      result = await approveAndRunImport(user.id, input.configId);
+    } else if (req.method === "POST" && key === "clickup/sync") {
+      const input = z
+        .object({ configId: z.string().uuid() })
+        .strict()
+        .parse(body);
+      result = await runTransitionalSync(user.id, input.configId);
+    } else if (req.method === "GET" && key === "clickup/conflicts") {
+      result = await listConflicts(
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+        z.string().uuid().parse(url.searchParams.get("configId")),
+      );
+    } else if (req.method === "POST" && key === "clickup/conflicts/resolve") {
+      const input = z
+        .object({
+          conflictId: z.string().uuid(),
+          resolution: z.enum(["keep_app", "accept_clickup"]),
+        })
+        .strict()
+        .parse(body);
+      result = await resolveConflict(user.id, input.conflictId, input.resolution);
     } else if (req.method === "POST" && key === "proposals") {
       result = await prepareWrite(user.id, body);
     } else if (req.method === "POST" && key === "initialize-order") {
