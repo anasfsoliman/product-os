@@ -64,6 +64,7 @@ test("BacklogRequestFields rejects an invented category", () => {
 
 test("ProposalCreateInput requires an idempotency key and defaults evidence/dependsOn", () => {
   const input = ProposalCreateInput.parse({
+    workspaceId: "00000000-0000-4000-8000-000000000099",
     actionType: "feature.field_change",
     targetId: "00000000-0000-4000-8000-000000000001",
     targetVersion: 3,
@@ -74,6 +75,7 @@ test("ProposalCreateInput requires an idempotency key and defaults evidence/depe
   assert.deepEqual(input.dependsOn, []);
   assert.throws(() =>
     ProposalCreateInput.parse({
+      workspaceId: "00000000-0000-4000-8000-000000000099",
       actionType: "feature.field_change",
       targetId: null,
       targetVersion: null,

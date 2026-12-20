@@ -64,6 +64,13 @@ export function safeError(error: unknown) {
     "dependency_not_ready",
     "not_found",
     "invalid_entity_table",
+    "unknown_action_type",
+    "action_not_approval_gated",
+    "action_not_a_field_change",
+    "entity_table_mismatch",
+    "create_proposal_not_yet_supported",
+    "duplicate_proposal",
+    "rate_limited_public",
   ];
   return error instanceof Error && known.includes(error.message)
     ? error.message

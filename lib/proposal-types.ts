@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CATEGORIES } from "./public-views.ts";
 
 // Typed field subsets per shared entity table, mirroring db/migrations/002's CHECK
 // constraints. A proposal's `change` is validated against exactly one of these
@@ -17,9 +18,7 @@ const FEATURE_STATUS = z.enum([
 const PROJECT_STATUS = z.enum([
   "Unaddressed", "In discussion", "In progress", "Blocked", "On hold", "Live",
 ]);
-const CATEGORY = z.enum([
-  "Loyalty", "Ordering", "Admin", "Waiter", "Internal tools", "POS",
-]);
+const CATEGORY = z.enum(CATEGORIES);
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const BacklogRequestFields = z
@@ -101,11 +100,12 @@ export const ProposalEvidence = z
   })
   .strict();
 
-// Input to "create a proposal" (server/approval-engine.ts, a later phase).
-// actionType is checked against lib/action-registry.ts's ACTION_REGISTRY at the
-// call site, not re-declared as a giant literal union here.
+// Input to "create a proposal" (server/approval-engine.ts). actionType is checked
+// against lib/action-registry.ts's ACTION_REGISTRY at the call site, not
+// re-declared as a giant literal union here.
 export const ProposalCreateInput = z
   .object({
+    workspaceId: z.string().uuid(),
     actionType: z.string().min(1),
     targetId: z.string().uuid().nullable(),
     targetVersion: z.number().int().nullable(),
@@ -117,3 +117,11 @@ export const ProposalCreateInput = z
   })
   .strict();
 export type ProposalCreateInput = z.infer<typeof ProposalCreateInput>;
+
+// The TS/zod field names above are deliberately plain camelCase mirroring the DB's
+// snake_case columns one-for-one (verified by hand for every field in this file) —
+// a single mechanical converter is safe here because both sides were authored
+// together, not derived independently.
+export function camelToSnake(key: string) {
+  return key.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
+}

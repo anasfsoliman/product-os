@@ -24,6 +24,14 @@ import {
 import { checkFeatures } from "./feature-check.ts";
 import { generate } from "./generation.ts";
 import { publishFeature } from "./publish.ts";
+import {
+  createProposal,
+  approveProposal,
+  dismissProposal,
+  batchApprove,
+  listProposals,
+} from "./approval-engine.ts";
+import { ownWorkspaceId, requireMember } from "./workspace-auth.ts";
 import { unseal } from "./crypto.ts";
 export async function handle(req: Request, path: string[]) {
   const requestId = crypto.randomUUID();
@@ -171,6 +179,27 @@ export async function handle(req: Request, path: string[]) {
       result = await generate(user.id);
     } else if (req.method === "POST" && key === "publish-feature") {
       result = await publishFeature(user.id, body);
+    } else if (req.method === "GET" && key === "workspace") {
+      const workspaceId = await ownWorkspaceId(user.id);
+      const member = await requireMember(user.id, workspaceId);
+      result = { workspaceId, role: member.role };
+    } else if (req.method === "POST" && key === "workspace-proposals") {
+      result = await createProposal(user.id, body);
+    } else if (req.method === "GET" && key === "workspace-proposals") {
+      result = await listProposals(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+        url.searchParams.get("status") || undefined,
+      );
+    } else if (req.method === "POST" && key === "workspace-proposals/approve") {
+      result = await approveProposal(user.id, body);
+    } else if (req.method === "POST" && key === "workspace-proposals/dismiss") {
+      result = await dismissProposal(user.id, body);
+    } else if (
+      req.method === "POST" &&
+      key === "workspace-proposals/batch-approve"
+    ) {
+      result = await batchApprove(user.id, body);
     } else if (req.method === "GET" && key === "suggestions") {
       const { rows } = await db().query(
         "SELECT id,encrypted_payload,status FROM suggestions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 500",
@@ -222,7 +251,8 @@ export async function handle(req: Request, path: string[]) {
               ? 403
               : message === "conflict" ||
                   message === "source_changed" ||
-                  message === "stale_target"
+                  message === "stale_target" ||
+                  message === "dependency_not_ready"
                 ? 409
                 : message === "rate_limited"
                   ? 429
