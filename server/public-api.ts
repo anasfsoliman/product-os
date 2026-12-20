@@ -197,13 +197,73 @@ export async function publicProjects(params: Record<string, unknown>) {
   };
 }
 
+// Served ONLY from alignment_snapshots.public_payload — never recomputed from
+// live tables — so a later change to an underlying feature/project can never
+// retroactively alter what was publicly shown for a past meeting. Pending
+// (unpresented) content and non-public meeting types are structurally excluded
+// by this query, not filtered after the fact.
+export async function publicAlignments(params: Record<string, unknown>) {
+  const input = z.object({ ...PAGE }).parse(params);
+  const workspaceId = publicWorkspaceId();
+  const { limit, offset } = paginate(input.page, input.pageSize);
+  const { rows } = await db().query(
+    `SELECT s.id, s.meeting_id, s.presented_at, mt.name AS meeting_type_name, m.title
+     FROM alignment_snapshots s
+     JOIN meetings m ON m.id = s.meeting_id
+     JOIN meeting_types mt ON mt.id = m.meeting_type_id
+     WHERE mt.workspace_id = $1 AND mt.is_public = true AND s.is_current = true
+       AND s.public_payload IS NOT NULL
+     ORDER BY s.presented_at DESC
+     LIMIT $2 OFFSET $3`,
+    [workspaceId, limit, offset],
+  );
+  return {
+    items: rows.map((r) => ({
+      meetingId: r.meeting_id,
+      title: r.title,
+      meetingTypeName: r.meeting_type_name,
+      presentedAt: r.presented_at,
+    })),
+    page: input.page,
+    pageSize: input.pageSize,
+  };
+}
+
+export async function publicAlignmentDetail(meetingId: string) {
+  // A malformed id is treated the same as "not found" — never a raw DB type-cast
+  // error, and never a validation detail leaked to an anonymous caller.
+  if (!z.string().uuid().safeParse(meetingId).success) throw Error("not_found");
+  const workspaceId = publicWorkspaceId();
+  const { rows } = await db().query(
+    `SELECT s.public_payload, s.presented_at, mt.name AS meeting_type_name, m.title
+     FROM alignment_snapshots s
+     JOIN meetings m ON m.id = s.meeting_id
+     JOIN meeting_types mt ON mt.id = m.meeting_type_id
+     WHERE m.id = $1 AND mt.workspace_id = $2 AND mt.is_public = true
+       AND s.is_current = true AND s.public_payload IS NOT NULL`,
+    [meetingId, workspaceId],
+  );
+  if (!rows.length) throw Error("not_found");
+  const r = rows[0];
+  return {
+    title: r.title,
+    meetingTypeName: r.meeting_type_name,
+    presentedAt: r.presented_at,
+    ...r.public_payload,
+  };
+}
+
 // GET-only dispatcher, structurally separate from server/api.ts's authenticated
 // dispatcher, so a mutating route can never land on this public, unauthenticated
 // surface by accident.
 export async function handlePublic(path: string[], searchParams: URLSearchParams) {
   const params = Object.fromEntries(searchParams.entries());
-  if (path.join("/") === "backlog") return publicBacklog(params);
-  if (path.join("/") === "roadmap") return publicRoadmap(params);
-  if (path.join("/") === "projects") return publicProjects(params);
+  const key = path.join("/");
+  if (key === "backlog") return publicBacklog(params);
+  if (key === "roadmap") return publicRoadmap(params);
+  if (key === "projects") return publicProjects(params);
+  if (key === "alignments") return publicAlignments(params);
+  if (path[0] === "alignments" && path[1])
+    return publicAlignmentDetail(z.string().uuid().parse(path[1]));
   throw Error("not_found");
 }

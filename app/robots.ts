@@ -5,6 +5,9 @@ import type { MetadataRoute } from "next";
 // excluded from search-engine indexing, per the PRD's protective default.
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: "*", disallow: ["/backlog", "/roadmap", "/projects", "/request"] },
+    rules: {
+      userAgent: "*",
+      disallow: ["/backlog", "/roadmap", "/projects", "/request", "/alignments-public"],
+    },
   };
 }

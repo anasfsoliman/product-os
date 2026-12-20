@@ -62,6 +62,25 @@ import {
   listConflicts,
   resolveConflict,
 } from "./clickup-sync.ts";
+import {
+  ensureDefaultTeams,
+  listTeams,
+  createMeetingType,
+  listMeetingTypes,
+  getOrCreateMeeting,
+  setMeetingDate,
+  listResolvedItems,
+  addItem,
+  removeItem,
+  reorderItems,
+  listSuggestions,
+  acceptSuggestion,
+  dismissSuggestion,
+  markAsPresented,
+  amendPresentedMeeting,
+  getCurrentSnapshot,
+  getMeetingHistory,
+} from "./alignments.ts";
 import { unseal } from "./crypto.ts";
 export async function handle(req: Request, path: string[]) {
   const requestId = crypto.randomUUID();
@@ -305,6 +324,50 @@ export async function handle(req: Request, path: string[]) {
         .strict()
         .parse(body);
       result = await resolveConflict(user.id, input.conflictId, input.resolution);
+    } else if (req.method === "GET" && key === "alignments/teams") {
+      const workspaceId = z.string().uuid().parse(url.searchParams.get("workspaceId"));
+      await ensureDefaultTeams(workspaceId);
+      result = await listTeams(workspaceId);
+    } else if (req.method === "POST" && key === "alignments/meeting-types") {
+      result = await createMeetingType(user.id, body);
+    } else if (req.method === "GET" && key === "alignments/meeting-types") {
+      result = await listMeetingTypes(
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+      );
+    } else if (req.method === "POST" && key === "alignments/meetings") {
+      result = await getOrCreateMeeting(user.id, body);
+    } else if (req.method === "POST" && key === "alignments/meetings/date") {
+      result = await setMeetingDate(user.id, body);
+    } else if (req.method === "GET" && key === "alignments/items") {
+      result = await listResolvedItems(
+        z.string().uuid().parse(url.searchParams.get("meetingId")),
+      );
+    } else if (req.method === "POST" && key === "alignments/items") {
+      result = await addItem(user.id, body);
+    } else if (req.method === "POST" && key === "alignments/items/remove") {
+      result = await removeItem(user.id, body);
+    } else if (req.method === "POST" && key === "alignments/items/reorder") {
+      result = await reorderItems(user.id, body);
+    } else if (req.method === "GET" && key === "alignments/suggestions") {
+      result = await listSuggestions(
+        z.string().uuid().parse(url.searchParams.get("meetingId")),
+      );
+    } else if (req.method === "POST" && key === "alignments/suggestions/accept") {
+      result = await acceptSuggestion(user.id, body);
+    } else if (req.method === "POST" && key === "alignments/suggestions/dismiss") {
+      result = await dismissSuggestion(user.id, body);
+    } else if (req.method === "POST" && key === "alignments/present") {
+      result = await markAsPresented(user.id, body);
+    } else if (req.method === "POST" && key === "alignments/amend") {
+      result = await amendPresentedMeeting(user.id, body);
+    } else if (req.method === "GET" && key === "alignments/snapshot") {
+      result = await getCurrentSnapshot(
+        z.string().uuid().parse(url.searchParams.get("meetingId")),
+      );
+    } else if (req.method === "GET" && key === "alignments/history") {
+      result = await getMeetingHistory(
+        z.string().uuid().parse(url.searchParams.get("meetingId")),
+      );
     } else if (req.method === "POST" && key === "proposals") {
       result = await prepareWrite(user.id, body);
     } else if (req.method === "POST" && key === "initialize-order") {
