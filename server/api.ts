@@ -32,6 +32,21 @@ import {
   listProposals,
 } from "./approval-engine.ts";
 import { ownWorkspaceId, requireMember } from "./workspace-auth.ts";
+import {
+  runGithubFetch,
+  listGithubProjects,
+  saveStatusMapping,
+} from "./connectors/github.ts";
+import {
+  prepareGithubLabelWrite,
+  executeGithubLabelWrite,
+} from "./github-writes.ts";
+import {
+  unmatchedGithubStories,
+  candidatesForSourceRecord,
+  proposeGithubStoryLink,
+  executeGithubStoryLink,
+} from "./github-links.ts";
 import { unseal } from "./crypto.ts";
 export async function handle(req: Request, path: string[]) {
   const requestId = crypto.randomUUID();
@@ -92,12 +107,10 @@ export async function handle(req: Request, path: string[]) {
       }));
     } else if (req.method === "POST" && path[0] === "connect") {
       const p = Provider.parse(path[1]);
-      if (p === "github") throw Error("connector_not_yet_available");
       if (body.approved !== true) throw Error("approval_required");
       result = { url: await startOAuth(user.id, p) };
     } else if (req.method === "GET" && path[0] === "oauth") {
       const p = Provider.parse(path[1]);
-      if (p === "github") throw Error("connector_not_yet_available");
       await finishOAuth(user.id, p, url);
       return NextResponse.redirect(origin() + "/#Integrations");
     } else if (req.method === "POST" && path[0] === "disconnect") {
@@ -106,7 +119,7 @@ export async function handle(req: Request, path: string[]) {
       result = await disconnect(user.id, p);
     } else if (req.method === "POST" && path[0] === "settings") {
       const p = Provider.parse(path[1]);
-      if (p === "github") throw Error("connector_not_yet_available");
+      if (p === "github") throw Error("github_uses_dedicated_endpoints");
       if (p === "notion") {
         const map = Mapping.parse(body.mapping);
         validateMapping(map, await schema(user.id, map.dataSourceId));
@@ -149,11 +162,77 @@ export async function handle(req: Request, path: string[]) {
       };
     } else if (req.method === "POST" && path[0] === "sync") {
       const p = Provider.parse(path[1]);
-      if (p === "github") throw Error("connector_not_yet_available");
+      if (p === "github") throw Error("github_uses_dedicated_endpoints");
       result =
         p === "notion"
           ? await notionTasks(user.id)
           : (await readSources(user.id, p)).coverage;
+    } else if (req.method === "POST" && key === "github/fetch") {
+      const input = z
+        .object({
+          triggeredBy: z
+            .enum(["scheduled", "manual_all", "manual_source"])
+            .default("manual_source"),
+        })
+        .strict()
+        .parse(body);
+      result = await runGithubFetch(user.id, input.triggeredBy);
+    } else if (req.method === "GET" && key === "github/projects") {
+      result = await listGithubProjects();
+    } else if (req.method === "POST" && key === "github/mapping") {
+      const input = z
+        .object({
+          projectNodeId: z.string().min(1),
+          mapping: z.record(z.string(), z.string()),
+        })
+        .strict()
+        .parse(body);
+      await saveStatusMapping(input.projectNodeId, input.mapping);
+      await audit(user.id, "github.mapping.updated", {
+        projectNodeId: input.projectNodeId,
+      });
+      result = { saved: true };
+    } else if (req.method === "POST" && key === "github/labels/propose") {
+      result = await prepareGithubLabelWrite(user.id, body);
+    } else if (req.method === "POST" && key === "github/labels/approve") {
+      const input = z
+        .object({
+          id: z.string().uuid(),
+          hash: z.string().length(64),
+          approved: z.literal(true),
+        })
+        .strict()
+        .parse(body);
+      result = await executeGithubLabelWrite(
+        user.id,
+        input.id,
+        input.hash,
+        input.approved,
+      );
+    } else if (req.method === "GET" && key === "github/unmatched") {
+      result = await unmatchedGithubStories();
+    } else if (req.method === "GET" && key === "github/links/candidates") {
+      result = await candidatesForSourceRecord(
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+        z.string().uuid().parse(url.searchParams.get("sourceRecordId")),
+      );
+    } else if (req.method === "POST" && key === "github/links/propose") {
+      result = await proposeGithubStoryLink(user.id, body);
+    } else if (req.method === "POST" && key === "github/links/approve") {
+      const input = z
+        .object({
+          id: z.string().uuid(),
+          hash: z.string().length(64),
+          approved: z.literal(true),
+        })
+        .strict()
+        .parse(body);
+      result = await executeGithubStoryLink(
+        user.id,
+        input.id,
+        input.hash,
+        input.approved,
+      );
     } else if (req.method === "POST" && key === "proposals") {
       result = await prepareWrite(user.id, body);
     } else if (req.method === "POST" && key === "initialize-order") {

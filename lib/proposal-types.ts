@@ -6,7 +6,7 @@ import { CATEGORIES } from "./public-views.ts";
 // (never a stringly-typed free-form blob), keyed by which table it targets.
 // GitHub/ClickUp/alignment-specific payload shapes are added in their own phases.
 
-const REQUEST_STATUS = z.enum([
+export const REQUEST_STATUS = z.enum([
   "Pending alignment", "Pending estimation", "Pending timeline", "Planned",
   "In progress (design)", "In progress (tech)", "In testing", "Ready for release",
   "In release", "Delivered",

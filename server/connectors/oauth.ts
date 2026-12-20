@@ -22,16 +22,16 @@ export const permissions = {
     "meeting:read; short-lived OAuth with refresh rotation. No meeting modifications.",
   gmail: "gmail.readonly (restricted). No mail mutation scopes.",
   github:
-    "Not yet available — the GitHub Projects connector lands in a later phase.",
+    "Read-only Projects + Issues/labels via a GitHub App (user-to-server OAuth). Board status, content and links are never written back — only label creation/application, and only after an approved proposal.",
 };
-function credentials(p: Exclude<Provider, "github">) {
+function credentials(p: Provider) {
   const prefix = p === "readai" ? "READAI" : p.toUpperCase();
   return {
     client_id: env(prefix + "_CLIENT_ID"),
     client_secret: env(prefix + "_CLIENT_SECRET"),
   };
 }
-function gate(p: Exclude<Provider, "github">) {
+function gate(p: Provider) {
   if (!providerApproved(p)) throw Error("connection_approval_required");
   if (p === "gmail" && process.env.GMAIL_COMPLIANCE_APPROVED !== "true")
     throw Error("gmail_compliance_required");
@@ -41,11 +41,9 @@ const tokenUrls = {
   clickup: "https://api.clickup.com/api/v2/oauth/token",
   gmail: "https://oauth2.googleapis.com/token",
   readai: "https://authn.read.ai/oauth2/token",
+  github: "https://github.com/login/oauth/access_token",
 };
-async function exchange(
-  p: Exclude<Provider, "github">,
-  fields: Record<string, string>,
-) {
+async function exchange(p: Provider, fields: Record<string, string>) {
   const creds = credentials(p);
   const basic = p === "notion" || p === "readai";
   const headers: Record<string, string> = {
@@ -53,6 +51,8 @@ async function exchange(
       p === "notion" || p === "clickup"
         ? "application/json"
         : "application/x-www-form-urlencoded",
+    // GitHub's token endpoint replies form-urlencoded unless explicitly asked for JSON.
+    ...(p === "github" ? { Accept: "application/json" } : {}),
   };
   if (basic)
     headers.Authorization =
@@ -74,7 +74,7 @@ async function exchange(
     p,
   );
 }
-export async function startOAuth(user: string, p: Exclude<Provider, "github">) {
+export async function startOAuth(user: string, p: Provider) {
   gate(p);
   const creds = credentials(p);
   const state = secret(),
@@ -85,6 +85,7 @@ export async function startOAuth(user: string, p: Exclude<Provider, "github">) {
     clickup: "https://app.clickup.com/api",
     gmail: "https://accounts.google.com/o/oauth2/v2/auth",
     readai: process.env.READAI_AUTHORIZATION_URL || "",
+    github: "https://github.com/login/oauth/authorize",
   };
   if (p === "readai" && !auths.readai)
     throw Error("readai_registration_required");
@@ -124,6 +125,8 @@ export async function startOAuth(user: string, p: Exclude<Provider, "github">) {
     ...(p === "readai"
       ? { scope: "openid email offline_access meeting:read" }
       : {}),
+    // GitHub App permissions come from the App's own registration + installation,
+    // not an OAuth scope param — no scope is sent for github.
     ...(["gmail", "readai"].includes(p)
       ? {
           code_challenge: Buffer.from(digest(verifier), "hex").toString(
@@ -135,11 +138,7 @@ export async function startOAuth(user: string, p: Exclude<Provider, "github">) {
   }).toString();
   return url.toString();
 }
-export async function finishOAuth(
-  user: string,
-  p: Exclude<Provider, "github">,
-  url: URL,
-) {
+export async function finishOAuth(user: string, p: Provider, url: URL) {
   gate(p);
   const state = url.searchParams.get("state"),
     code = url.searchParams.get("code"),
@@ -175,7 +174,7 @@ export async function finishOAuth(
   await audit(user, "connection.authorized", { provider: p });
   (await cookies()).delete("product-os-connect");
 }
-export async function token(user: string, p: Exclude<Provider, "github">) {
+export async function token(user: string, p: Provider) {
   gate(p);
   return tx(async (c) => {
     const { rows } = await c.query(
@@ -248,6 +247,26 @@ export async function disconnect(user: string, p: Provider) {
                 ).toString("base64"),
             },
             body: JSON.stringify({ token: tokens.access_token }),
+          },
+          p,
+        );
+        remoteRevoked = true;
+      }
+      if (p === "github") {
+        const creds = credentials(p);
+        await jsonFetch(
+          `https://api.github.com/applications/${creds.client_id}/token`,
+          {
+            method: "DELETE",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization:
+                "Basic " +
+                Buffer.from(
+                  creds.client_id + ":" + creds.client_secret,
+                ).toString("base64"),
+            },
+            body: JSON.stringify({ access_token: tokens.access_token }),
           },
           p,
         );

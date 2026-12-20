@@ -58,7 +58,7 @@ export function safeError(error: unknown) {
     "order_initialization_required",
     "order_batch_too_large",
     "order_rebalance_required",
-    "connector_not_yet_available",
+    "github_uses_dedicated_endpoints",
     "model_response_invalid",
     "stale_target",
     "dependency_not_ready",
@@ -71,6 +71,7 @@ export function safeError(error: unknown) {
     "create_proposal_not_yet_supported",
     "duplicate_proposal",
     "rate_limited_public",
+    "github_graphql_error",
   ];
   return error instanceof Error && known.includes(error.message)
     ? error.message
