@@ -62,6 +62,13 @@ import {
   listConflicts,
   resolveConflict,
 } from "./clickup-sync.ts";
+import { sendMessage, listConversations, getConversation } from "./chat.ts";
+import {
+  submitManualTranscript,
+  listOwnSources,
+  shareSourceRecord,
+  unshareSourceRecord,
+} from "./transcripts.ts";
 import {
   ensureDefaultTeams,
   listTeams,
@@ -367,6 +374,26 @@ export async function handle(req: Request, path: string[]) {
     } else if (req.method === "GET" && key === "alignments/history") {
       result = await getMeetingHistory(
         z.string().uuid().parse(url.searchParams.get("meetingId")),
+      );
+    } else if (req.method === "POST" && key === "transcripts") {
+      result = await submitManualTranscript(user.id, body);
+    } else if (req.method === "GET" && key === "sources") {
+      result = await listOwnSources(
+        user.id,
+        url.searchParams.get("provider") || undefined,
+      );
+    } else if (req.method === "POST" && key === "sources/share") {
+      result = await shareSourceRecord(user.id, body);
+    } else if (req.method === "POST" && key === "sources/unshare") {
+      result = await unshareSourceRecord(user.id, body);
+    } else if (req.method === "POST" && key === "chat") {
+      result = await sendMessage(user.id, body);
+    } else if (req.method === "GET" && key === "chat/conversations") {
+      result = await listConversations(user.id);
+    } else if (req.method === "GET" && key === "chat/messages") {
+      result = await getConversation(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("conversationId")),
       );
     } else if (req.method === "POST" && key === "proposals") {
       result = await prepareWrite(user.id, body);
