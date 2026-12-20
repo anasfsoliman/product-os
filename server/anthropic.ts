@@ -2,6 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { env } from "./config.ts";
 import { jsonFetch } from "./http.ts";
+import { parseToolResult } from "../lib/anthropic-parsing.ts";
+export { parseToolResult } from "../lib/anthropic-parsing.ts";
 
 const API_VERSION = "2023-06-01";
 
@@ -19,20 +21,6 @@ export async function callAnthropic(body: Record<string, unknown>) {
     },
     "anthropic",
   );
-}
-
-// Pure parsing, kept separate from the network call so it's unit-testable without
-// mocking fetch. Anthropic returns structured output as a forced tool_use block.
-export function parseToolResult<T extends z.ZodTypeAny>(
-  output: any,
-  schema: T,
-  toolName: string,
-): z.infer<T> {
-  const block = (output?.content || []).find(
-    (c: any) => c?.type === "tool_use" && c?.name === toolName,
-  );
-  if (!block) throw Error("model_response_invalid");
-  return schema.parse(block.input);
 }
 
 export async function anthropicStructured<T extends z.ZodTypeAny>(opts: {

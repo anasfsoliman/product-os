@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { parseToolResult } from "../server/anthropic.ts";
+import { parseToolResult } from "../lib/anthropic-parsing.ts";
 
 const schema = z.object({ suggestions: z.array(z.string()) });
 
