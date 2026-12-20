@@ -23,6 +23,7 @@ import {
 } from "./notion-writes.ts";
 import { checkFeatures } from "./feature-check.ts";
 import { generate } from "./generation.ts";
+import { publishFeature } from "./publish.ts";
 import { unseal } from "./crypto.ts";
 export async function handle(req: Request, path: string[]) {
   const requestId = crypto.randomUUID();
@@ -83,10 +84,12 @@ export async function handle(req: Request, path: string[]) {
       }));
     } else if (req.method === "POST" && path[0] === "connect") {
       const p = Provider.parse(path[1]);
+      if (p === "github") throw Error("connector_not_yet_available");
       if (body.approved !== true) throw Error("approval_required");
       result = { url: await startOAuth(user.id, p) };
     } else if (req.method === "GET" && path[0] === "oauth") {
       const p = Provider.parse(path[1]);
+      if (p === "github") throw Error("connector_not_yet_available");
       await finishOAuth(user.id, p, url);
       return NextResponse.redirect(origin() + "/#Integrations");
     } else if (req.method === "POST" && path[0] === "disconnect") {
@@ -95,6 +98,7 @@ export async function handle(req: Request, path: string[]) {
       result = await disconnect(user.id, p);
     } else if (req.method === "POST" && path[0] === "settings") {
       const p = Provider.parse(path[1]);
+      if (p === "github") throw Error("connector_not_yet_available");
       if (p === "notion") {
         const map = Mapping.parse(body.mapping);
         validateMapping(map, await schema(user.id, map.dataSourceId));
@@ -137,6 +141,7 @@ export async function handle(req: Request, path: string[]) {
       };
     } else if (req.method === "POST" && path[0] === "sync") {
       const p = Provider.parse(path[1]);
+      if (p === "github") throw Error("connector_not_yet_available");
       result =
         p === "notion"
           ? await notionTasks(user.id)
@@ -164,6 +169,8 @@ export async function handle(req: Request, path: string[]) {
       result = await checkFeatures(user.id);
     } else if (req.method === "POST" && key === "generate") {
       result = await generate(user.id);
+    } else if (req.method === "POST" && key === "publish-feature") {
+      result = await publishFeature(user.id, body);
     } else if (req.method === "GET" && key === "suggestions") {
       const { rows } = await db().query(
         "SELECT id,encrypted_payload,status FROM suggestions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 500",
@@ -213,11 +220,15 @@ export async function handle(req: Request, path: string[]) {
             ? 401
             : message === "forbidden"
               ? 403
-              : message === "conflict" || message === "source_changed"
+              : message === "conflict" ||
+                  message === "source_changed" ||
+                  message === "stale_target"
                 ? 409
                 : message === "rate_limited"
                   ? 429
-                  : 400,
+                  : message === "not_found"
+                    ? 404
+                    : 400,
         headers: { "Cache-Control": "no-store" },
       },
     );

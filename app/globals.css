@@ -3483,7 +3483,7 @@ input[type="checkbox"] {
   --muted: var(--text-secondary);
   --line: var(--border);
   --canvas: var(--surface);
-  --teal: var(--text);
+  --teal: var(--teal-500);
   --teal-soft: var(--surface-subtle);
   --sidebar: var(--surface);
   --amber: var(--warning);
@@ -3776,6 +3776,7 @@ textarea::placeholder {
   --inverse-bg: #171717;
   --inverse-text: #ffffff;
   --overlay: #00000099;
+  --teal-500: #0f766e;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -3794,6 +3795,7 @@ textarea::placeholder {
   --inverse-bg: #f5f5f5;
   --inverse-text: #171717;
   --overlay: #000000bb;
+  --teal-500: #2dd4bf;
   color-scheme: dark;
 }
 .btn.primary,

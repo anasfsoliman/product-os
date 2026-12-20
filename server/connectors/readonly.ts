@@ -15,7 +15,9 @@ export type Coverage = {
 export type SourceResult = { items: SourceItem[]; coverage: Coverage };
 export async function readSources(
   user: string,
-  p: Exclude<Provider, "notion">,
+  // GitHub needs cursor pagination and writes, same reason Notion is excluded here;
+  // it gets its own connector module (server/connectors/github.ts, a later phase).
+  p: Exclude<Provider, "notion" | "github">,
 ): Promise<SourceResult> {
   const access = await token(user, p);
   const { rows } = await db().query(

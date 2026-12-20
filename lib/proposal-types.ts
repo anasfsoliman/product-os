@@ -1,0 +1,119 @@
+import { z } from "zod";
+
+// Typed field subsets per shared entity table, mirroring db/migrations/002's CHECK
+// constraints. A proposal's `change` is validated against exactly one of these
+// (never a stringly-typed free-form blob), keyed by which table it targets.
+// GitHub/ClickUp/alignment-specific payload shapes are added in their own phases.
+
+const REQUEST_STATUS = z.enum([
+  "Pending alignment", "Pending estimation", "Pending timeline", "Planned",
+  "In progress (design)", "In progress (tech)", "In testing", "Ready for release",
+  "In release", "Delivered",
+]);
+const FEATURE_STATUS = z.enum([
+  "Pending estimation", "Pending timeline", "Planned", "In progress (design)",
+  "In progress (tech)", "In testing", "Ready for release", "In release", "Delivered",
+]);
+const PROJECT_STATUS = z.enum([
+  "Unaddressed", "In discussion", "In progress", "Blocked", "On hold", "Live",
+]);
+const CATEGORY = z.enum([
+  "Loyalty", "Ordering", "Admin", "Waiter", "Internal tools", "POS",
+]);
+const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const BacklogRequestFields = z
+  .object({
+    status: REQUEST_STATUS.optional(),
+    assignedPmId: z.string().uuid().nullable().optional(),
+    category: CATEGORY.optional(),
+    additionalCategories: z.array(CATEGORY).optional(),
+    confirmedDeliveryDate: ISO_DATE.nullable().optional(),
+    estimateDesignDays: z.number().nonnegative().nullable().optional(),
+    estimateEngineeringDays: z.number().nonnegative().nullable().optional(),
+    estimateDesignNa: z.boolean().optional(),
+    estimateEngineeringNa: z.boolean().optional(),
+    estimateConfirmed: z.boolean().optional(),
+  })
+  .strict();
+
+export const RoadmapFeatureFields = z
+  .object({
+    name: z.string().min(1).max(300).optional(),
+    description: z.string().max(4000).optional(),
+    ownerUserId: z.string().uuid().nullable().optional(),
+    priority: z.string().max(60).nullable().optional(),
+    targetDate: ISO_DATE.nullable().optional(),
+    confirmedTargetDate: ISO_DATE.nullable().optional(),
+    status: FEATURE_STATUS.optional(),
+    estimateDesignDays: z.number().nonnegative().nullable().optional(),
+    estimateEngineeringDays: z.number().nonnegative().nullable().optional(),
+    estimateDesignNa: z.boolean().optional(),
+    estimateEngineeringNa: z.boolean().optional(),
+    estimateConfirmed: z.boolean().optional(),
+    publishedSummary: z.string().max(4000).nullable().optional(),
+    publishedTeamInfo: z.string().max(1000).nullable().optional(),
+    blockers: z.string().max(2000).nullable().optional(),
+    risks: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+
+export const ProjectFields = z
+  .object({
+    name: z.string().min(1).max(300).optional(),
+    accountOrPartner: z.string().max(300).nullable().optional(),
+    publicDescription: z.string().max(4000).nullable().optional(),
+    ownerUserId: z.string().uuid().nullable().optional(),
+    participatingTeams: z.array(z.string().max(80)).optional(),
+    status: PROJECT_STATUS.optional(),
+    approvedSummary: z.string().max(4000).nullable().optional(),
+    publicNextActions: z.array(z.string().max(300)).optional(),
+    targetDateStart: ISO_DATE.nullable().optional(),
+    targetDateEnd: ISO_DATE.nullable().optional(),
+    privateCommercialNotes: z.string().max(4000).nullable().optional(),
+  })
+  .strict();
+
+export const ProjectTaskFields = z
+  .object({
+    title: z.string().min(1).max(300).optional(),
+    description: z.string().max(4000).optional(),
+    ownerUserId: z.string().uuid().nullable().optional(),
+    dueDate: ISO_DATE.nullable().optional(),
+    status: z.enum(["To do", "In progress", "Done"]).optional(),
+    links: z.array(z.string().url()).optional(),
+  })
+  .strict();
+
+export const ProposedChange = z.discriminatedUnion("entityTable", [
+  z.object({ entityTable: z.literal("backlog_requests"), fields: BacklogRequestFields }),
+  z.object({ entityTable: z.literal("roadmap_features"), fields: RoadmapFeatureFields }),
+  z.object({ entityTable: z.literal("projects"), fields: ProjectFields }),
+  z.object({ entityTable: z.literal("project_tasks"), fields: ProjectTaskFields }),
+]);
+export type ProposedChange = z.infer<typeof ProposedChange>;
+
+export const ProposalEvidence = z
+  .object({
+    sourceRecordId: z.string().uuid().optional(),
+    url: z.string().url().optional(),
+    date: z.string().max(40).optional(),
+  })
+  .strict();
+
+// Input to "create a proposal" (server/approval-engine.ts, a later phase).
+// actionType is checked against lib/action-registry.ts's ACTION_REGISTRY at the
+// call site, not re-declared as a giant literal union here.
+export const ProposalCreateInput = z
+  .object({
+    actionType: z.string().min(1),
+    targetId: z.string().uuid().nullable(),
+    targetVersion: z.number().int().nullable(),
+    change: ProposedChange,
+    evidence: z.array(ProposalEvidence).default([]),
+    idempotencyKey: z.string().min(1).max(200),
+    batchId: z.string().uuid().nullable().optional(),
+    dependsOn: z.array(z.string().uuid()).default([]),
+  })
+  .strict();
+export type ProposalCreateInput = z.infer<typeof ProposalCreateInput>;

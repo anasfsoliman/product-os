@@ -21,15 +21,17 @@ export const permissions = {
   readai:
     "meeting:read; short-lived OAuth with refresh rotation. No meeting modifications.",
   gmail: "gmail.readonly (restricted). No mail mutation scopes.",
+  github:
+    "Not yet available — the GitHub Projects connector lands in a later phase.",
 };
-function credentials(p: Provider) {
+function credentials(p: Exclude<Provider, "github">) {
   const prefix = p === "readai" ? "READAI" : p.toUpperCase();
   return {
     client_id: env(prefix + "_CLIENT_ID"),
     client_secret: env(prefix + "_CLIENT_SECRET"),
   };
 }
-function gate(p: Provider) {
+function gate(p: Exclude<Provider, "github">) {
   if (!providerApproved(p)) throw Error("connection_approval_required");
   if (p === "gmail" && process.env.GMAIL_COMPLIANCE_APPROVED !== "true")
     throw Error("gmail_compliance_required");
@@ -40,7 +42,10 @@ const tokenUrls = {
   gmail: "https://oauth2.googleapis.com/token",
   readai: "https://authn.read.ai/oauth2/token",
 };
-async function exchange(p: Provider, fields: Record<string, string>) {
+async function exchange(
+  p: Exclude<Provider, "github">,
+  fields: Record<string, string>,
+) {
   const creds = credentials(p);
   const basic = p === "notion" || p === "readai";
   const headers: Record<string, string> = {
@@ -69,7 +74,7 @@ async function exchange(p: Provider, fields: Record<string, string>) {
     p,
   );
 }
-export async function startOAuth(user: string, p: Provider) {
+export async function startOAuth(user: string, p: Exclude<Provider, "github">) {
   gate(p);
   const creds = credentials(p);
   const state = secret(),
@@ -130,7 +135,11 @@ export async function startOAuth(user: string, p: Provider) {
   }).toString();
   return url.toString();
 }
-export async function finishOAuth(user: string, p: Provider, url: URL) {
+export async function finishOAuth(
+  user: string,
+  p: Exclude<Provider, "github">,
+  url: URL,
+) {
   gate(p);
   const state = url.searchParams.get("state"),
     code = url.searchParams.get("code"),
@@ -166,7 +175,7 @@ export async function finishOAuth(user: string, p: Provider, url: URL) {
   await audit(user, "connection.authorized", { provider: p });
   (await cookies()).delete("product-os-connect");
 }
-export async function token(user: string, p: Provider) {
+export async function token(user: string, p: Exclude<Provider, "github">) {
   gate(p);
   return tx(async (c) => {
     const { rows } = await c.query(

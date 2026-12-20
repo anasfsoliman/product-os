@@ -58,6 +58,12 @@ export function safeError(error: unknown) {
     "order_initialization_required",
     "order_batch_too_large",
     "order_rebalance_required",
+    "connector_not_yet_available",
+    "model_response_invalid",
+    "stale_target",
+    "dependency_not_ready",
+    "not_found",
+    "invalid_entity_table",
   ];
   return error instanceof Error && known.includes(error.message)
     ? error.message
