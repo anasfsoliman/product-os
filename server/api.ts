@@ -66,6 +66,14 @@ import { sendMessage, listConversations, getConversation } from "./chat.ts";
 import { saveEstimate } from "./estimates.ts";
 import { fetchAllForUser } from "./fetch-all.ts";
 import {
+  listMembers,
+  listInvites,
+  createInvite,
+  revokeInvite,
+  updateMemberRole,
+  removeMember,
+} from "./workspace-members.ts";
+import {
   submitManualTranscript,
   listOwnSources,
   shareSourceRecord,
@@ -402,6 +410,24 @@ export async function handle(req: Request, path: string[]) {
     } else if (req.method === "POST" && key === "fetch-all") {
       const input = z.object({ workspaceId: z.string().uuid() }).strict().parse(body);
       result = await fetchAllForUser(user.id, input.workspaceId, "manual_all");
+    } else if (req.method === "GET" && key === "workspace/members") {
+      result = await listMembers(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+      );
+    } else if (req.method === "GET" && key === "workspace/invites") {
+      result = await listInvites(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+      );
+    } else if (req.method === "POST" && key === "workspace/invites") {
+      result = await createInvite(user.id, body);
+    } else if (req.method === "POST" && key === "workspace/invites/revoke") {
+      result = await revokeInvite(user.id, body);
+    } else if (req.method === "POST" && key === "workspace/members/role") {
+      result = await updateMemberRole(user.id, body);
+    } else if (req.method === "POST" && key === "workspace/members/remove") {
+      result = await removeMember(user.id, body);
     } else if (req.method === "POST" && key === "proposals") {
       result = await prepareWrite(user.id, body);
     } else if (req.method === "POST" && key === "initialize-order") {

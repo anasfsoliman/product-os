@@ -49,12 +49,12 @@ never hand-edit an already-applied migration.
    `/alignments-public`, `/request`) — Prepit's real deployment is one
    shared workspace, not a multi-tenant product, so this is a single
    deployment-wide setting rather than something derived per-request.
-4. Invite additional PMs/contributors (workspace membership UI is part of
-   the remaining-UI gap noted in `docs/traceability-checklist.md`; until
-   that UI exists, insert rows into `workspace_members` directly for
-   additional team members, using the `workspaceId` from step 2 and each
-   person's `app_users.id` — found via `SELECT id FROM app_users WHERE
-   email=...` after they've signed in once).
+4. Invite additional PMs/contributors from `/members` (admin-only). An
+   invite is keyed by email and consumed automatically the next time that
+   person signs in — they still need to be on `ALLOWED_EMAILS` to sign in
+   at all; the invite alone doesn't grant login access, only workspace
+   membership once they do sign in. A workspace is never left with zero
+   admins — demoting or removing the last admin is refused.
 
 ## 4. AI (Anthropic)
 

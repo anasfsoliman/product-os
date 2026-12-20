@@ -8,7 +8,8 @@ credential/account to exercise end-to-end), or **Blocked/Not built** (an
 honest gap). Evidence cites the implementing file and, where applicable, the
 test that covers it. "Verified" below always means: re-run `npm run
 typecheck && npm test && npm run build` from this repo to reconfirm — these
-were last run clean as of commit `3e584a3` (136/136 tests passing).
+were last run clean as of the workspace-invites commit (140/140 tests
+passing).
 
 ## §3 Users and access
 
@@ -17,7 +18,7 @@ were last run clean as of commit `3e584a3` (136/136 tests passing).
 | Admin/PM/contributor roles, server-enforced on every read/write | Verified | `server/workspace-auth.ts` (`requireMember`), used throughout `server/*.ts`; `tests/shared-workspace.test.ts` |
 | Any PM can approve any proposal; approver + time recorded | Verified | `server/approval-engine.ts`; `proposals.approved_by/approved_at` |
 | Private data stays owner-only, not auto-visible to admins | Verified | `source_records` has no `workspace_id` column at all — structural, not a filter; `tests/shared-workspace.test.ts`, `tests/transcripts.test.ts` |
-| Workspace membership invitation UI | **Not built** | New members are added via direct DB insert today (`docs/setup-guide.md` §3) — no invite UI. Part of the remaining-UI gap. |
+| Workspace membership invitation UI | Verified | `server/workspace-members.ts` (email-keyed invite, consumed on next login by `server/workspace-auth.ts`'s `consumePendingInvites`, called from `server/auth.ts`'s `loginFinish`), `components/workspace-members.tsx` + `/members`; role changes/removal refuse to leave a workspace with zero admins. `tests/workspace-invites.test.ts`; live dev-server check. (`docs/setup-guide.md` §3 is now out of date — see this row instead; the manual-insert step it describes is no longer necessary.) |
 
 ## §4 Public and private information
 

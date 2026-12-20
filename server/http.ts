@@ -73,6 +73,7 @@ export function safeError(error: unknown) {
     "rate_limited_public",
     "github_graphql_error",
     "unsupported_format",
+    "last_admin_required",
   ];
   return error instanceof Error && known.includes(error.message)
     ? error.message
