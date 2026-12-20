@@ -2,5 +2,14 @@
  "framework":"nextjs",
  "buildCommand":"pnpm build",
  "installCommand":"pnpm install --frozen-lockfile",
- "functions":{"app/api/**/route.ts":{"maxDuration":60}}
+ "functions":{
+  "app/api/**/route.ts":{"maxDuration":60},
+  "app/api/cron/fetch-all/route.ts":{"maxDuration":300}
+ },
+ "crons":[
+  {
+   "path":"/api/cron/fetch-all",
+   "schedule":"0 7 * * *"
+  }
+ ]
 }

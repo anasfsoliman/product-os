@@ -63,6 +63,8 @@ import {
   resolveConflict,
 } from "./clickup-sync.ts";
 import { sendMessage, listConversations, getConversation } from "./chat.ts";
+import { saveEstimate } from "./estimates.ts";
+import { fetchAllForUser } from "./fetch-all.ts";
 import {
   submitManualTranscript,
   listOwnSources,
@@ -395,6 +397,11 @@ export async function handle(req: Request, path: string[]) {
         user.id,
         z.string().uuid().parse(url.searchParams.get("conversationId")),
       );
+    } else if (req.method === "POST" && key === "estimates") {
+      result = await saveEstimate(user.id, body);
+    } else if (req.method === "POST" && key === "fetch-all") {
+      const input = z.object({ workspaceId: z.string().uuid() }).strict().parse(body);
+      result = await fetchAllForUser(user.id, input.workspaceId, "manual_all");
     } else if (req.method === "POST" && key === "proposals") {
       result = await prepareWrite(user.id, body);
     } else if (req.method === "POST" && key === "initialize-order") {

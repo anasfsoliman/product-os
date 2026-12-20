@@ -57,6 +57,10 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  const [fetching, setFetching] = useState(false);
+  const [fetchSummary, setFetchSummary] = useState<
+    { provider: string; status: string; detail: string }[] | null
+  >(null);
 
   async function load() {
     const rows = await api<Proposal[]>(
@@ -109,6 +113,24 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
     }
   }
 
+  async function fetchAll() {
+    setError("");
+    setFetching(true);
+    setFetchSummary(null);
+    try {
+      const summary = await api<{ provider: string; status: string; detail: string }[]>(
+        "fetch-all",
+        { method: "POST", body: JSON.stringify({ workspaceId }) },
+      );
+      setFetchSummary(summary);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "operation_failed");
+    } finally {
+      setFetching(false);
+    }
+  }
+
   function toggle(id: string) {
     setSelected((s) => {
       const next = new Set(s);
@@ -129,12 +151,39 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
         eyebrow="Approvals"
         title="Approval inbox"
         action={
-          <button className="btn primary" disabled={!selected.size} onClick={batchApprove}>
-            Approve selected ({selected.size})
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn" disabled={fetching} onClick={fetchAll}>
+              {fetching ? "Fetching…" : "Fetch all sources"}
+            </button>
+            <button className="btn primary" disabled={!selected.size} onClick={batchApprove}>
+              Approve selected ({selected.size})
+            </button>
+          </div>
         }
       />
       {error && <div role="alert">{error}</div>}
+      {fetchSummary && (
+        <ul>
+          {fetchSummary.map((s, i) => (
+            <li key={i}>
+              <Badge
+                tone={
+                  s.status === "succeeded"
+                    ? "green"
+                    : s.status === "failed"
+                      ? "red"
+                      : s.status === "partial"
+                        ? "amber"
+                        : "neutral"
+                }
+              >
+                {s.provider}: {s.status}
+              </Badge>{" "}
+              {s.detail}
+            </li>
+          ))}
+        </ul>
+      )}
       {!proposals.length && <p>Nothing pending review.</p>}
       {Object.entries(grouped).map(([table, rows]) => (
         <section key={table}>
