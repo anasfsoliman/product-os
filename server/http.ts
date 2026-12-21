@@ -68,7 +68,6 @@ export function safeError(error: unknown) {
     "action_not_approval_gated",
     "action_not_a_field_change",
     "entity_table_mismatch",
-    "create_proposal_not_yet_supported",
     "duplicate_proposal",
     "rate_limited_public",
     "github_graphql_error",

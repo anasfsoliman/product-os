@@ -92,6 +92,56 @@ export const ProposedChange = z.discriminatedUnion("entityTable", [
 ]);
 export type ProposedChange = z.infer<typeof ProposedChange>;
 
+// Create-shaped field sets: unlike the *Fields schemas above (every field optional,
+// diffed against an existing row), these require whatever the table's own NOT NULL
+// columns require for a brand-new row and omit server-assigned columns (id, status
+// defaults, version, workspace_id itself). Only the three entity tables the action
+// matrix actually registers a `*.create*` action for get one — backlog_requests'
+// only creation path is the public intake form (immediate, not approval-gated).
+export const RoadmapFeatureCreateFields = z
+  .object({
+    name: z.string().min(1).max(300),
+    description: z.string().max(4000).optional(),
+    ownerUserId: z.string().uuid().nullable().optional(),
+    priority: z.string().max(60).nullable().optional(),
+    targetDate: ISO_DATE.nullable().optional(),
+  })
+  .strict();
+
+export const ProjectCreateFields = z
+  .object({
+    name: z.string().min(1).max(300),
+    kind: z.enum(["account_opportunity", "partnership"]),
+    accountOrPartner: z.string().max(300).nullable().optional(),
+    publicDescription: z.string().max(4000).nullable().optional(),
+    ownerUserId: z.string().uuid().nullable().optional(),
+    participatingTeams: z.array(z.string().max(80)).optional(),
+    targetDateStart: ISO_DATE.nullable().optional(),
+    targetDateEnd: ISO_DATE.nullable().optional(),
+  })
+  .strict();
+
+// project_tasks has no workspace_id column of its own (scoped via project_id ->
+// projects.workspace_id, see db/migrations/002) — projectId is required so the
+// approval engine can verify the target project is in the proposing workspace
+// before a proposal is even created.
+export const ProjectTaskCreateFields = z
+  .object({
+    projectId: z.string().uuid(),
+    title: z.string().min(1).max(300),
+    description: z.string().max(4000).optional(),
+    ownerUserId: z.string().uuid().nullable().optional(),
+    dueDate: ISO_DATE.nullable().optional(),
+  })
+  .strict();
+
+export const ProposedCreate = z.discriminatedUnion("entityTable", [
+  z.object({ entityTable: z.literal("roadmap_features"), fields: RoadmapFeatureCreateFields }),
+  z.object({ entityTable: z.literal("projects"), fields: ProjectCreateFields }),
+  z.object({ entityTable: z.literal("project_tasks"), fields: ProjectTaskCreateFields }),
+]);
+export type ProposedCreate = z.infer<typeof ProposedCreate>;
+
 export const ProposalEvidence = z
   .object({
     sourceRecordId: z.string().uuid().optional(),
@@ -109,7 +159,7 @@ export const ProposalCreateInput = z
     actionType: z.string().min(1),
     targetId: z.string().uuid().nullable(),
     targetVersion: z.number().int().nullable(),
-    change: ProposedChange,
+    change: z.union([ProposedChange, ProposedCreate]),
     evidence: z.array(ProposalEvidence).default([]),
     idempotencyKey: z.string().min(1).max(200),
     batchId: z.string().uuid().nullable().optional(),

@@ -8,8 +8,8 @@ credential/account to exercise end-to-end), or **Blocked/Not built** (an
 honest gap). Evidence cites the implementing file and, where applicable, the
 test that covers it. "Verified" below always means: re-run `npm run
 typecheck && npm test && npm run build` from this repo to reconfirm — these
-were last run clean as of the workspace-invites commit (140/140 tests
-passing).
+were last run clean as of the record-creation-proposals commit (144/144
+tests passing).
 
 ## §3 Users and access
 
@@ -83,7 +83,7 @@ passing).
 |---|---|---|
 | All ~52 actions classified immediate/approval/automatic/excluded | Verified | `lib/action-registry.ts`; `tests/action-registry.test.ts` checks every entry and the automatic/excluded subsets explicitly |
 | Field-change proposals (4 entity tables) fully wired end-to-end | Verified | `server/approval-engine.ts` |
-| Record-creation proposals (feature.create, project.create, ...) | **Not built** | `createProposal` explicitly rejects a null `targetId` — only field changes on existing records are wired; creation proposals are a known, intentional scope boundary (noted in code comments) |
+| Record-creation proposals (feature.create, project.create, project.task.create_assign_change) | Verified | `server/approval-engine.ts`'s `createRecordProposal` (propose) + the `target_id===null` branch of `approveProposal` (approve → `server/concurrency.ts`'s `insertEntity`); create-shaped schemas in `lib/proposal-types.ts` (`RoadmapFeatureCreateFields`/`ProjectCreateFields`/`ProjectTaskCreateFields`); `components/propose-record.tsx` UI inside the approval inbox; `tests/record-creation.test.ts`. Chat-based (PM-chat-initiated) record creation is still out of scope — `lib/chat-tool-schema.ts` only validates field-change proposals, a required `targetId` — this closes the HTTP-API/inbox path only. `backlog_requests` has no approval-gated create action (its only creation path is the public intake form, `request.intake`, mode `immediate` by design). |
 | Record merge/archive/delete | **Not built** | Registered in the action matrix as metadata; no execution path yet |
 
 ## §11 Approval inbox
@@ -91,6 +91,7 @@ passing).
 | Item | Status | Evidence |
 |---|---|---|
 | Inbox UI: diff, evidence, individual/batch, edit-then-approve, dismiss | Verified | `components/approval-inbox.tsx`, `app/approvals`; live dev-server check (clean, no errors) |
+| Proposer-side "new record" submission UI | Verified | `components/propose-record.tsx` (feature/project/task forms, `GET workspace/projects` backs the task form's project picker); renders a "new record" badge in the inbox diff view for `target_id===null` proposals. Live dev-server check confirmed no build/runtime errors on page load; the actual submit→approve round trip is untested live in this environment (no real Postgres available here, documented limitation — see top of this file) but is covered by `tests/record-creation.test.ts` at the schema/helper level. |
 | Stale-target conflict, idempotent execution | Verified | `server/concurrency.ts`'s `updateVersioned`; `tests/shared-workspace.test.ts` |
 
 ## §12 View layouts

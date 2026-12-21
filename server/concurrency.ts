@@ -34,3 +34,24 @@ export async function updateVersioned(
   if (!result.rows.length) throw Error("stale_target");
   return result.rows[0].version as number;
 }
+
+// Counterpart to updateVersioned for approval-gated record creation: the caller
+// has already put every needed column (including the workspace/project scoping
+// column) into `set` — this helper only guards the table-name allowlist and runs
+// the insert, returning the new row's id/version the same shape updateVersioned
+// returns its version in.
+export async function insertEntity(
+  query: Query,
+  table: EntityTable,
+  set: Record<string, unknown>,
+) {
+  if (!ENTITY_TABLES.has(table)) throw Error("invalid_entity_table");
+  const cols = Object.keys(set);
+  if (!cols.length) throw Error("invalid_request");
+  const placeholders = cols.map((_, i) => `$${i + 1}`).join(",");
+  const result = await query(
+    `INSERT INTO ${table}(${cols.join(",")}) VALUES(${placeholders}) RETURNING id, version`,
+    cols.map((c) => set[c]),
+  );
+  return result.rows[0] as { id: string; version: number };
+}

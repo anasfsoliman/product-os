@@ -30,6 +30,7 @@ import {
   dismissProposal,
   batchApprove,
   listProposals,
+  listWorkspaceProjects,
 } from "./approval-engine.ts";
 import { ownWorkspaceId, requireMember } from "./workspace-auth.ts";
 import {
@@ -459,6 +460,11 @@ export async function handle(req: Request, path: string[]) {
       result = { workspaceId, role: member.role };
     } else if (req.method === "POST" && key === "workspace-proposals") {
       result = await createProposal(user.id, body);
+    } else if (req.method === "GET" && key === "workspace/projects") {
+      result = await listWorkspaceProjects(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+      );
     } else if (req.method === "GET" && key === "workspace-proposals") {
       result = await listProposals(
         user.id,

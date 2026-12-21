@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { PageHeading, Badge } from "./shared";
+import ProposeRecord from "./propose-record";
 
 type Proposal = {
   id: string;
@@ -162,6 +163,7 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
         }
       />
       {error && <div role="alert">{error}</div>}
+      <ProposeRecord workspaceId={workspaceId} onCreated={load} />
       {fetchSummary && (
         <ul>
           {fetchSummary.map((s, i) => (
@@ -199,9 +201,12 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
                   />{" "}
                   <strong>{p.action_type}</strong>
                 </label>
-                {!!p.public_fields_affected.length && (
-                  <Badge tone="amber">affects public fields</Badge>
-                )}
+                <div style={{ display: "flex", gap: 8 }}>
+                  {p.target_id === null && <Badge tone="green">new record</Badge>}
+                  {!!p.public_fields_affected.length && (
+                    <Badge tone="amber">affects public fields</Badge>
+                  )}
+                </div>
               </div>
               <Diff current={p.current_value} proposed={p.proposed_value} />
               {!!p.evidence.length && (
