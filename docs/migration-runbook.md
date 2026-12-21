@@ -40,6 +40,7 @@ data, and how to apply/roll back each migration. Read this before applying
 | `007_pm_chat.sql` | Adds `pm_chat_conversations`, `pm_chat_messages` (private per-user). | No |
 | `008_workspace_invites.sql` | Adds `workspace_invites` (email-keyed, consumed on next login). | No |
 | `009_record_lifecycle.sql` | Adds `archived_at`/`deleted_at`/`merged_into_id` to `backlog_requests`/`roadmap_features`/`projects`/`project_tasks` (`project_tasks` gets `archived_at`/`deleted_at` only — it isn't independently mergeable). All three are soft markers only; no row is ever actually deleted by this system. | No |
+| `010_saved_views.sql` | Adds `saved_views` (PM-specific saved filter/search query strings for the backlog/projects/roadmap pages, unique per user+page+name). | No |
 
 Apply with `npm run db:migrate` (`scripts/migrate.mjs`) — it tracks applied
 migrations in `schema_migrations`, runs each file in its own transaction,

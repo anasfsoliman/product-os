@@ -3,6 +3,8 @@ import { publicRoadmap } from "@/server/public-api";
 import { flattenSearchParams } from "@/lib/public-views";
 import { computeTimelinePositions } from "@/lib/roadmap-timeline";
 import ViewToggle from "@/components/view-toggle";
+import SavedViews from "@/components/saved-views";
+import { resolvePmWorkspaceId } from "@/server/saved-views";
 export const metadata: Metadata = {
   title: "Roadmap · Product OS",
   robots: { index: false, follow: false },
@@ -21,6 +23,7 @@ export default async function RoadmapPage({
   } catch (e) {
     if (!(e instanceof Error && e.message === "configuration_missing")) throw e;
   }
+  const pmWorkspaceId = await resolvePmWorkspaceId();
   if (!data)
     return (
       <main className="panel">
@@ -47,6 +50,14 @@ export default async function RoadmapPage({
         ]}
         searchParams={sp}
       />
+      {pmWorkspaceId && (
+        <SavedViews
+          workspaceId={pmWorkspaceId}
+          page="roadmap"
+          basePath="/roadmap"
+          currentQueryString={new URLSearchParams(sp).toString()}
+        />
+      )}
       {sp.view === "timeline" ? (
         (() => {
           const { scheduled, unscheduled, rangeStart, rangeEnd } =

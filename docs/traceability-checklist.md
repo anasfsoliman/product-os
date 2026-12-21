@@ -8,8 +8,13 @@ credential/account to exercise end-to-end), or **Blocked/Not built** (an
 honest gap). Evidence cites the implementing file and, where applicable, the
 test that covers it. "Verified" below always means: re-run `npm run
 typecheck && npm test && npm run build` from this repo to reconfirm — these
-were last run clean as of the board/timeline view commit (166/166 tests
-passing).
+were last run clean as of the saved-views commit (170/170 tests passing).
+
+Every item in §12's "View layouts" table is now Verified. The remaining
+documented gaps in this checklist are §7's row (a general "PM edits any field
+directly" UI, beyond the approval-gated/estimate-specific editing that already
+exists) and the standing §9 Setup-dependent row (real third-party
+credentials this environment doesn't have).
 
 ## §3 Users and access
 
@@ -101,7 +106,7 @@ passing).
 | Backlog/Projects table (default), Roadmap timeline-as-table | Verified | `app/backlog`, `app/roadmap`, `app/projects` — search/filter/sort |
 | Backlog/Projects board (kanban) alternative view | Verified | `lib/board-view.ts`'s `groupByStatusOrdered` (pure, columns ordered by the real lifecycle order from `lib/proposal-types.ts`'s `REQUEST_STATUS`/`PROJECT_STATUS`, not insertion/alphabetical order) + `components/view-toggle.tsx` (plain-link `?view=board` switch, no client JS, works identically for a signed-out visitor and a logged-in PM) wired into `app/backlog/page.tsx`/`app/projects/page.tsx`. Table stays the default (no `view` param). Reuses the existing `.request-card` styling; two small new CSS rules (`.board-columns`/`.board-column`, `.segmented a`) added to `app/globals.css`, no new hex colors. `tests/view-layouts.test.ts`. |
 | Roadmap timeline (visual) alternative view | Verified | `lib/roadmap-timeline.ts`'s `computeTimelinePositions` (pure; positions features along a single axis by **confirmed** target date only, same "confirmed dates only" convention as the Alignments present-mode timeline — an unconfirmed/unset date is never given a fabricated position) wired into `app/roadmap/page.tsx` via `?view=timeline`. Reuses the pre-existing (previously unused) `.timeline`/`.timeline-head`/`.timeline-row`/`.timeline-track`/`.timeline-grid`/`.timeline-marker` CSS primitives rather than inventing a new design. `tests/view-layouts.test.ts`. |
-| Saved views (PM-specific) | **Not built** | — |
+| Saved views (PM-specific) | Verified | Migration `010_saved_views.sql` (`saved_views`, unique per user+page+name, `page` CHECK restricted to the 3 real view pages). `server/saved-views.ts`'s `saveView`/`listSavedViews`/`removeSavedView`, gated `requireMember(..., "pm")` — a contributor can view the backlog/projects/roadmap pages but cannot save or see saved views, same convention as every other PM-only action in this app (`server/alignments.ts`, `server/chat.ts`, `server/estimates.ts`). `resolvePmWorkspaceId()` resolves the viewer's PM/admin status against `publicWorkspaceId()` (the workspace the page is actually showing, not necessarily the viewer's own) without ever redirecting or throwing — anonymous visitors are the first-class case on these public pages, not an edge case. `components/saved-views.tsx` renders only once the page has already confirmed PM status server-side; saving under an existing name replaces it (`ON CONFLICT DO UPDATE`) rather than creating a confusing duplicate. Routes: `GET/POST workspace/saved-views`, `POST workspace/saved-views/remove`. `tests/saved-views.test.ts`. |
 | Dark theme default, teal accent, text+color status | Verified | `app/layout.tsx`, `components/theme.tsx`, `app/globals.css`; `tests/*` (contrast test, pre-existing, still passes) |
 
 ## §13 Alignments and present mode

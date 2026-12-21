@@ -68,6 +68,7 @@ import {
 } from "./clickup-sync.ts";
 import { sendMessage, listConversations, getConversation } from "./chat.ts";
 import { saveEstimate } from "./estimates.ts";
+import { saveView, listSavedViews, removeSavedView } from "./saved-views.ts";
 import { fetchAllForUser } from "./fetch-all.ts";
 import {
   listMembers,
@@ -493,6 +494,16 @@ export async function handle(req: Request, path: string[]) {
           .enum(["backlog_requests", "roadmap_features", "projects", "project_tasks"])
           .parse(url.searchParams.get("entityTable")),
       );
+    } else if (req.method === "GET" && key === "workspace/saved-views") {
+      result = await listSavedViews(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+        String(url.searchParams.get("page")),
+      );
+    } else if (req.method === "POST" && key === "workspace/saved-views") {
+      result = await saveView(user.id, body);
+    } else if (req.method === "POST" && key === "workspace/saved-views/remove") {
+      result = await removeSavedView(user.id, body);
     } else if (req.method === "GET" && key === "workspace-proposals") {
       result = await listProposals(
         user.id,

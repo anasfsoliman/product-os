@@ -4,6 +4,8 @@ import { flattenSearchParams } from "@/lib/public-views";
 import { groupByStatusOrdered } from "@/lib/board-view";
 import { REQUEST_STATUS } from "@/lib/proposal-types";
 import ViewToggle from "@/components/view-toggle";
+import SavedViews from "@/components/saved-views";
+import { resolvePmWorkspaceId } from "@/server/saved-views";
 export const metadata: Metadata = {
   title: "Backlog · Product OS",
   robots: { index: false, follow: false },
@@ -22,6 +24,7 @@ export default async function BacklogPage({
   } catch (e) {
     if (!(e instanceof Error && e.message === "configuration_missing")) throw e;
   }
+  const pmWorkspaceId = await resolvePmWorkspaceId();
   if (!data)
     return (
       <main className="panel">
@@ -72,6 +75,14 @@ export default async function BacklogPage({
         ]}
         searchParams={sp}
       />
+      {pmWorkspaceId && (
+        <SavedViews
+          workspaceId={pmWorkspaceId}
+          page="backlog"
+          basePath="/backlog"
+          currentQueryString={new URLSearchParams(sp).toString()}
+        />
+      )}
       {sp.view === "board" ? (
         <div className="board-columns">
           {groupByStatusOrdered(data.items, REQUEST_STATUS.options).map((column) => (

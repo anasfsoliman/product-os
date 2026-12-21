@@ -17,7 +17,7 @@ guide describes.
   connection token (users reconnect).
 
 Run migrations in order: `npm run db:migrate`. Migrations are additive —
-`001` through `009` as of this writing — and the migration runner
+`001` through `010` as of this writing — and the migration runner
 (`scripts/migrate.mjs`) refuses to re-apply a changed migration file, so
 never hand-edit an already-applied migration.
 
