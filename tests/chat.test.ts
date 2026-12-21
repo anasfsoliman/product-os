@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { validateChatProposal } from "../lib/chat-tool-schema.ts";
+import { validateChatProposal, validateChatCreateProposal } from "../lib/chat-tool-schema.ts";
 
 const uuid1 = "00000000-0000-4000-8000-000000000001";
 
@@ -86,6 +86,59 @@ test("validateChatProposal rejects an unmapped field name for that entity table 
 
 test("validateChatProposal rejects a malformed call (missing required fields)", () => {
   const result = validateChatProposal({ actionType: "feature.field_change" });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.reason, "malformed_tool_call");
+});
+
+test("validateChatCreateProposal accepts a well-formed create for an entity table with a registered create action", () => {
+  const result = validateChatCreateProposal({
+    actionType: "feature.create",
+    entityTable: "roadmap_features",
+    fields: { name: "Offline mode" },
+    rationale: "Customer asked for this twice.",
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.entityTable, "roadmap_features");
+    assert.deepEqual(result.fields, { name: "Offline mode" });
+  }
+});
+
+test("validateChatCreateProposal rejects a mismatched entityTable for the claimed action type", () => {
+  const result = validateChatCreateProposal({
+    actionType: "feature.create", // registered against roadmap_features
+    entityTable: "project_tasks",
+    fields: { title: "x" },
+    rationale: "x",
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.reason, "entity_table_mismatch");
+});
+
+test("validateChatCreateProposal rejects fields missing a required NOT NULL column", () => {
+  const result = validateChatCreateProposal({
+    actionType: "project.create",
+    entityTable: "projects",
+    fields: { name: "Acme deal" }, // kind is required
+    rationale: "x",
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.reason, "invalid_fields");
+});
+
+test("validateChatCreateProposal rejects an action that is not approval-gated", () => {
+  const result = validateChatCreateProposal({
+    actionType: "feature.progress_calc",
+    entityTable: "roadmap_features",
+    fields: { name: "x" },
+    rationale: "x",
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.reason, "action_not_approval_gated");
+});
+
+test("validateChatCreateProposal rejects a malformed call (missing required fields)", () => {
+  const result = validateChatCreateProposal({ actionType: "feature.create" });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.reason, "malformed_tool_call");
 });

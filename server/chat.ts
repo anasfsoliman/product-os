@@ -4,8 +4,14 @@ import { db, audit } from "./db.ts";
 import { requireMember } from "./workspace-auth.ts";
 import { callAnthropic } from "./anthropic.ts";
 import { createProposal } from "./approval-engine.ts";
-import { validateChatProposal, ChatProposalToolInput } from "../lib/chat-tool-schema.ts";
+import {
+  validateChatProposal,
+  ChatProposalToolInput,
+  validateChatCreateProposal,
+  ChatCreateToolInput,
+} from "../lib/chat-tool-schema.ts";
 import { digest } from "./crypto.ts";
+import { randomUUID } from "node:crypto";
 import { env } from "./config.ts";
 
 const SYSTEM_PROMPT = `You are the Product OS PM assistant. You answer questions about the shared
@@ -23,7 +29,12 @@ You cannot directly change any record. If the PM asks you to change
 something, call the propose_change tool with the exact record id, action
 type, and fields — this only ever queues a normal approval-gated proposal,
 identical to one a background job would create; it is never applied
-immediately, and asking the question never by itself authorises a write.`;
+immediately, and asking the question never by itself authorises a write.
+
+If the PM asks you to create a brand-new roadmap feature, project, or project
+task (not a change to an existing one), call the propose_create tool instead
+— this queues the same kind of approval-gated proposal but for a new record,
+and is likewise never applied immediately.`;
 
 async function gatherContext(user: string, workspaceId: string) {
   const { rows: pendingProposals } = await db().query(
@@ -107,19 +118,28 @@ export async function sendMessage(user: string, body: unknown) {
           "Queue an approval-gated proposal to change a shared record. Never applied immediately.",
         input_schema: z.toJSONSchema(ChatProposalToolInput),
       },
+      {
+        name: "propose_create",
+        description:
+          "Queue an approval-gated proposal to create a brand-new roadmap feature, project, or project task. Never applied immediately.",
+        input_schema: z.toJSONSchema(ChatCreateToolInput),
+      },
     ],
   });
 
   const textBlocks = (output.content || [])
     .filter((c: any) => c.type === "text")
     .map((c: any) => c.text);
-  const toolCalls = (output.content || []).filter(
+  const changeCalls = (output.content || []).filter(
     (c: any) => c.type === "tool_use" && c.name === "propose_change",
+  );
+  const createCalls = (output.content || []).filter(
+    (c: any) => c.type === "tool_use" && c.name === "propose_create",
   );
 
   const proposalIds: string[] = [];
   const notes: string[] = [];
-  for (const call of toolCalls) {
+  for (const call of changeCalls) {
     const validated = validateChatProposal(call.input);
     if (!validated.ok) {
       notes.push(
@@ -145,6 +165,41 @@ export async function sendMessage(user: string, body: unknown) {
     } catch (e) {
       notes.push(
         "A requested change could not be queued (" +
+          (e instanceof Error ? e.message : "operation_failed") +
+          ").",
+      );
+    }
+  }
+  for (const call of createCalls) {
+    const validated = validateChatCreateProposal(call.input);
+    if (!validated.ok) {
+      notes.push(
+        "A requested new record could not be validated (" +
+          validated.reason +
+          ") and was not queued.",
+      );
+      continue;
+    }
+    try {
+      // No existing targetId to hash against — each creation request is its own
+      // new proposal, so a fresh random key (same convention as the HTTP
+      // proposer UI's components/propose-record.tsx) rather than a content hash,
+      // which would wrongly collapse two legitimately distinct new records that
+      // happen to share the same fields.
+      const result = await createProposal(user, {
+        workspaceId: input.workspaceId,
+        actionType: validated.actionType,
+        targetId: null,
+        targetVersion: null,
+        change: { entityTable: validated.entityTable, fields: validated.fields },
+        evidence: validated.evidenceSourceRecordIds.map((id) => ({ sourceRecordId: id })),
+        idempotencyKey: randomUUID(),
+        dependsOn: [],
+      });
+      proposalIds.push(result.id);
+    } catch (e) {
+      notes.push(
+        "A requested new record could not be queued (" +
           (e instanceof Error ? e.message : "operation_failed") +
           ").",
       );
