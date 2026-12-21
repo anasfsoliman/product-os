@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { publicProjects } from "@/server/public-api";
 import { flattenSearchParams } from "@/lib/public-views";
+import { groupByStatusOrdered } from "@/lib/board-view";
+import { PROJECT_STATUS } from "@/lib/proposal-types";
+import ViewToggle from "@/components/view-toggle";
 export const metadata: Metadata = {
   title: "Projects · Product OS",
   robots: { index: false, follow: false },
@@ -37,47 +40,80 @@ export default async function ProjectsPage({
         <input type="search" name="q" defaultValue={sp.q} placeholder="Search projects" />
         <button type="submit">Search</button>
       </form>
-      <table className="portfolio-table">
-        <thead>
-          <tr>
-            <th>Project</th>
-            <th>Account/partner</th>
-            <th>Status</th>
-            <th>Teams</th>
-            <th>Owner</th>
-            <th>Next actions</th>
-            <th>Target dates</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.items.map((item) => (
-            <tr key={item.id}>
-              <td>
-                {item.name}
-                {item.publicDescription && <p>{item.publicDescription}</p>}
-              </td>
-              <td>{item.accountOrPartner || "—"}</td>
-              <td>{item.status}</td>
-              <td>{item.participatingTeams.join(", ") || "—"}</td>
-              <td>{item.ownerName || "—"}</td>
-              <td>
-                {item.publicNextActions.length ? (
-                  <ul>
-                    {item.publicNextActions.map((a, i) => (
-                      <li key={i}>{a}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  "—"
-                )}
-              </td>
-              <td>
-                {item.targetDateStart || "?"} – {item.targetDateEnd || "?"}
-              </td>
-            </tr>
+      <ViewToggle
+        current={sp.view === "board" ? "board" : "table"}
+        options={[
+          { value: "table", label: "Table" },
+          { value: "board", label: "Board" },
+        ]}
+        searchParams={sp}
+      />
+      {sp.view === "board" ? (
+        <div className="board-columns">
+          {groupByStatusOrdered(data.items, PROJECT_STATUS.options).map((column) => (
+            <div className="board-column" key={column.status}>
+              <h3>
+                <span>{column.status}</span>
+                <span>{column.items.length}</span>
+              </h3>
+              <div className="board-column-items">
+                {column.items.map((item) => (
+                  <div className="request-card" key={item.id}>
+                    <strong>{item.name}</strong>
+                    {item.publicDescription && <p>{item.publicDescription}</p>}
+                    <small>
+                      {item.accountOrPartner || "—"} ·{" "}
+                      {item.ownerName || "Unowned"}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            </div>
           ))}
-        </tbody>
-      </table>
+        </div>
+      ) : (
+        <table className="portfolio-table">
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th>Account/partner</th>
+              <th>Status</th>
+              <th>Teams</th>
+              <th>Owner</th>
+              <th>Next actions</th>
+              <th>Target dates</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((item) => (
+              <tr key={item.id}>
+                <td>
+                  {item.name}
+                  {item.publicDescription && <p>{item.publicDescription}</p>}
+                </td>
+                <td>{item.accountOrPartner || "—"}</td>
+                <td>{item.status}</td>
+                <td>{item.participatingTeams.join(", ") || "—"}</td>
+                <td>{item.ownerName || "—"}</td>
+                <td>
+                  {item.publicNextActions.length ? (
+                    <ul>
+                      {item.publicNextActions.map((a, i) => (
+                        <li key={i}>{a}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td>
+                  {item.targetDateStart || "?"} – {item.targetDateEnd || "?"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {!data.items.length && <p>No published projects match these filters.</p>}
       <p>
         {data.total} total project{data.total === 1 ? "" : "s"}

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { publicBacklog } from "@/server/public-api";
 import { flattenSearchParams } from "@/lib/public-views";
+import { groupByStatusOrdered } from "@/lib/board-view";
+import { REQUEST_STATUS } from "@/lib/proposal-types";
+import ViewToggle from "@/components/view-toggle";
 export const metadata: Metadata = {
   title: "Backlog · Product OS",
   robots: { index: false, follow: false },
@@ -61,30 +64,62 @@ export default async function BacklogPage({
         </select>
         <button type="submit">Filter</button>
       </form>
-      <table className="portfolio-table">
-        <thead>
-          <tr>
-            <th>Reference</th>
-            <th>Title</th>
-            <th>Requester</th>
-            <th>Team</th>
-            <th>Status</th>
-            <th>Delivery</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.items.map((item) => (
-            <tr key={item.id}>
-              <td>{item.reference}</td>
-              <td>{item.title}</td>
-              <td>{item.requesterName}</td>
-              <td>{item.requestingTeam}</td>
-              <td>{item.status}</td>
-              <td>{item.confirmedDeliveryDate || "Not set"}</td>
-            </tr>
+      <ViewToggle
+        current={sp.view === "board" ? "board" : "table"}
+        options={[
+          { value: "table", label: "Table" },
+          { value: "board", label: "Board" },
+        ]}
+        searchParams={sp}
+      />
+      {sp.view === "board" ? (
+        <div className="board-columns">
+          {groupByStatusOrdered(data.items, REQUEST_STATUS.options).map((column) => (
+            <div className="board-column" key={column.status}>
+              <h3>
+                <span>{column.status}</span>
+                <span>{column.items.length}</span>
+              </h3>
+              <div className="board-column-items">
+                {column.items.map((item) => (
+                  <div className="request-card" key={item.id}>
+                    <strong>{item.reference}</strong>
+                    <p>{item.title}</p>
+                    <small>
+                      {item.requestingTeam} · {item.confirmedDeliveryDate || "Not set"}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            </div>
           ))}
-        </tbody>
-      </table>
+        </div>
+      ) : (
+        <table className="portfolio-table">
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Title</th>
+              <th>Requester</th>
+              <th>Team</th>
+              <th>Status</th>
+              <th>Delivery</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((item) => (
+              <tr key={item.id}>
+                <td>{item.reference}</td>
+                <td>{item.title}</td>
+                <td>{item.requesterName}</td>
+                <td>{item.requestingTeam}</td>
+                <td>{item.status}</td>
+                <td>{item.confirmedDeliveryDate || "Not set"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {!data.items.length && <p>No requests match these filters.</p>}
       <p>
         {data.total} total request{data.total === 1 ? "" : "s"}

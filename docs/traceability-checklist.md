@@ -8,7 +8,7 @@ credential/account to exercise end-to-end), or **Blocked/Not built** (an
 honest gap). Evidence cites the implementing file and, where applicable, the
 test that covers it. "Verified" below always means: re-run `npm run
 typecheck && npm test && npm run build` from this repo to reconfirm — these
-were last run clean as of the GitHub story-creation commit (159/159 tests
+were last run clean as of the board/timeline view commit (166/166 tests
 passing).
 
 ## §3 Users and access
@@ -99,8 +99,8 @@ passing).
 | Item | Status | Evidence |
 |---|---|---|
 | Backlog/Projects table (default), Roadmap timeline-as-table | Verified | `app/backlog`, `app/roadmap`, `app/projects` — search/filter/sort |
-| Backlog/Projects board (kanban) alternative view | **Not built** | Table-only; PRD lists board as the *alternative*, not the default |
-| Roadmap timeline (visual) alternative view | **Not built** | Table-only |
+| Backlog/Projects board (kanban) alternative view | Verified | `lib/board-view.ts`'s `groupByStatusOrdered` (pure, columns ordered by the real lifecycle order from `lib/proposal-types.ts`'s `REQUEST_STATUS`/`PROJECT_STATUS`, not insertion/alphabetical order) + `components/view-toggle.tsx` (plain-link `?view=board` switch, no client JS, works identically for a signed-out visitor and a logged-in PM) wired into `app/backlog/page.tsx`/`app/projects/page.tsx`. Table stays the default (no `view` param). Reuses the existing `.request-card` styling; two small new CSS rules (`.board-columns`/`.board-column`, `.segmented a`) added to `app/globals.css`, no new hex colors. `tests/view-layouts.test.ts`. |
+| Roadmap timeline (visual) alternative view | Verified | `lib/roadmap-timeline.ts`'s `computeTimelinePositions` (pure; positions features along a single axis by **confirmed** target date only, same "confirmed dates only" convention as the Alignments present-mode timeline — an unconfirmed/unset date is never given a fabricated position) wired into `app/roadmap/page.tsx` via `?view=timeline`. Reuses the pre-existing (previously unused) `.timeline`/`.timeline-head`/`.timeline-row`/`.timeline-track`/`.timeline-grid`/`.timeline-marker` CSS primitives rather than inventing a new design. `tests/view-layouts.test.ts`. |
 | Saved views (PM-specific) | **Not built** | — |
 | Dark theme default, teal accent, text+color status | Verified | `app/layout.tsx`, `components/theme.tsx`, `app/globals.css`; `tests/*` (contrast test, pre-existing, still passes) |
 
