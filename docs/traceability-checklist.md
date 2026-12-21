@@ -8,8 +8,8 @@ credential/account to exercise end-to-end), or **Blocked/Not built** (an
 honest gap). Evidence cites the implementing file and, where applicable, the
 test that covers it. "Verified" below always means: re-run `npm run
 typecheck && npm test && npm run build` from this repo to reconfirm — these
-were last run clean as of the record-creation-proposals commit (144/144
-tests passing).
+were last run clean as of the record-lifecycle commit (148/148 tests
+passing).
 
 ## §3 Users and access
 
@@ -84,7 +84,7 @@ tests passing).
 | All ~52 actions classified immediate/approval/automatic/excluded | Verified | `lib/action-registry.ts`; `tests/action-registry.test.ts` checks every entry and the automatic/excluded subsets explicitly |
 | Field-change proposals (4 entity tables) fully wired end-to-end | Verified | `server/approval-engine.ts` |
 | Record-creation proposals (feature.create, project.create, project.task.create_assign_change) | Verified | `server/approval-engine.ts`'s `createRecordProposal` (propose) + the `target_id===null` branch of `approveProposal` (approve → `server/concurrency.ts`'s `insertEntity`); create-shaped schemas in `lib/proposal-types.ts` (`RoadmapFeatureCreateFields`/`ProjectCreateFields`/`ProjectTaskCreateFields`); `components/propose-record.tsx` UI inside the approval inbox; `tests/record-creation.test.ts`. Chat-based (PM-chat-initiated) record creation is still out of scope — `lib/chat-tool-schema.ts` only validates field-change proposals, a required `targetId` — this closes the HTTP-API/inbox path only. `backlog_requests` has no approval-gated create action (its only creation path is the public intake form, `request.intake`, mode `immediate` by design). |
-| Record merge/archive/delete | **Not built** | Registered in the action matrix as metadata; no execution path yet |
+| Record merge/archive/delete | Verified | db/migrations/009_record_lifecycle.sql adds archived_at/deleted_at/merged_into_id to all 4 entity tables ("delete" is a second soft marker, deliberately never a real SQL DELETE — see the migration's header comment for why: cascade-deleting project_tasks and orphaning FK-less references in github_story_links/proposals would contradict the PRD's "retain history and links" principle). `server/approval-engine.ts`'s `createLifecycleProposal`/execution branch of `approveProposal`/`executeMerge` (merge repoints request_feature_links/project_request_links/project_feature_links/github_story_links and moves a merged project's project_tasks to the survivor). All public list queries (`server/public-api.ts`), PM-chat context (`server/chat.ts`), and GitHub story-link candidates (`server/github-links.ts`) now exclude archived/deleted/merged-away rows — none of these had any such exclusion logic before this change. `components/manage-record.tsx` UI inside the approval inbox. `tests/record-lifecycle.test.ts`. Found and fixed in passing: the pre-existing field-change proposal path queried a nonexistent `project_tasks.workspace_id` column (project_tasks has no such column — scoped via project_id -> projects.workspace_id) — this would have 500'd the first time any project_tasks field-change action (e.g. project.task.complete) was actually exercised. |
 
 ## §11 Approval inbox
 

@@ -30,16 +30,19 @@ async function gatherContext(user: string, workspaceId: string) {
     "SELECT action_type,target_table,target_id,proposed_value,created_at FROM proposals WHERE workspace_id=$1 AND status='pending' ORDER BY created_at DESC LIMIT 15",
     [workspaceId],
   );
+  // Archived/deleted/merged-away records are excluded from chat context the same
+  // way they're excluded from public views — surfacing a dead record as if it
+  // were still active would be misleading to both the model and the PM reading it.
   const { rows: features } = await db().query(
-    "SELECT id,name,status,updated_at FROM roadmap_features WHERE workspace_id=$1 ORDER BY updated_at DESC LIMIT 15",
+    "SELECT id,name,status,updated_at FROM roadmap_features WHERE workspace_id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL ORDER BY updated_at DESC LIMIT 15",
     [workspaceId],
   );
   const { rows: requests } = await db().query(
-    "SELECT id,reference,title,status,updated_at FROM backlog_requests WHERE workspace_id=$1 ORDER BY updated_at DESC LIMIT 15",
+    "SELECT id,reference,title,status,updated_at FROM backlog_requests WHERE workspace_id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL ORDER BY updated_at DESC LIMIT 15",
     [workspaceId],
   );
   const { rows: projects } = await db().query(
-    "SELECT id,name,status,updated_at FROM projects WHERE workspace_id=$1 ORDER BY updated_at DESC LIMIT 15",
+    "SELECT id,name,status,updated_at FROM projects WHERE workspace_id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL ORDER BY updated_at DESC LIMIT 15",
     [workspaceId],
   );
   const { rows: privateSources } = await db().query(

@@ -24,8 +24,10 @@ export async function findLinkCandidates(
   const haystack = (title + " " + excerpt).toLowerCase();
   const candidates: LinkCandidate[] = [];
 
+  // Archived/deleted/merged-away records are never candidates to link a new
+  // GitHub story against.
   const { rows: requests } = await db().query(
-    "SELECT id,reference,title FROM backlog_requests WHERE workspace_id=$1",
+    "SELECT id,reference,title FROM backlog_requests WHERE workspace_id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL",
     [workspaceId],
   );
   for (const r of requests) {
@@ -40,7 +42,7 @@ export async function findLinkCandidates(
   }
 
   const { rows: features } = await db().query(
-    "SELECT id,name FROM roadmap_features WHERE workspace_id=$1",
+    "SELECT id,name FROM roadmap_features WHERE workspace_id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL",
     [workspaceId],
   );
   for (const f of features) {
@@ -59,7 +61,7 @@ export async function findLinkCandidates(
   }
 
   const { rows: projects } = await db().query(
-    "SELECT id,name FROM projects WHERE workspace_id=$1",
+    "SELECT id,name FROM projects WHERE workspace_id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL",
     [workspaceId],
   );
   for (const p of projects) {

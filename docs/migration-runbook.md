@@ -38,6 +38,8 @@ data, and how to apply/roll back each migration. Read this before applying
 | `005_clickup_import.sql` | Adds `clickup_import_configs`, `clickup_task_links`, `clickup_sync_state`. Does not touch the existing ClickUp suggestion-read path or its settings. | No |
 | `006_alignments.sql` | Adds `meeting_types`, `alignment_teams`, `meetings`, `alignment_items`, `alignment_suggestions`, `alignment_snapshots`. Wholly new tables — no prior alignment concept existed. | No |
 | `007_pm_chat.sql` | Adds `pm_chat_conversations`, `pm_chat_messages` (private per-user). | No |
+| `008_workspace_invites.sql` | Adds `workspace_invites` (email-keyed, consumed on next login). | No |
+| `009_record_lifecycle.sql` | Adds `archived_at`/`deleted_at`/`merged_into_id` to `backlog_requests`/`roadmap_features`/`projects`/`project_tasks` (`project_tasks` gets `archived_at`/`deleted_at` only — it isn't independently mergeable). All three are soft markers only; no row is ever actually deleted by this system. | No |
 
 Apply with `npm run db:migrate` (`scripts/migrate.mjs`) — it tracks applied
 migrations in `schema_migrations`, runs each file in its own transaction,

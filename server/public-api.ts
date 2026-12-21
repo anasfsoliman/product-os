@@ -38,7 +38,10 @@ const BacklogQuery = z.object({
 export async function publicBacklog(params: Record<string, unknown>) {
   const input = BacklogQuery.parse(params);
   const workspaceId = publicWorkspaceId();
-  const where = ["workspace_id = $1"];
+  // Archived/deleted/merged-away records are hidden by default everywhere, not
+  // just here — same exclusion in the facets query below and in publicRoadmap/
+  // publicProjects (none of these had any prior status-based exclusion at all).
+  const where = ["workspace_id = $1", "archived_at IS NULL", "deleted_at IS NULL", "merged_into_id IS NULL"];
   const values: unknown[] = [workspaceId];
   if (input.q) {
     values.push(`%${input.q}%`);
@@ -79,7 +82,7 @@ export async function publicBacklog(params: Record<string, unknown>) {
     values,
   );
   const { rows: facetRows } = await db().query(
-    "SELECT DISTINCT status, requesting_team, category FROM backlog_requests WHERE workspace_id=$1",
+    "SELECT DISTINCT status, requesting_team, category FROM backlog_requests WHERE workspace_id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL",
     [workspaceId],
   );
   return {
@@ -106,7 +109,7 @@ const RoadmapQuery = z
 export async function publicRoadmap(params: Record<string, unknown>) {
   const input = RoadmapQuery.parse(params);
   const workspaceId = publicWorkspaceId();
-  const where = ["workspace_id = $1"];
+  const where = ["workspace_id = $1", "archived_at IS NULL", "deleted_at IS NULL", "merged_into_id IS NULL"];
   const values: unknown[] = [workspaceId];
   if (input.q) {
     values.push(`%${input.q}%`);
@@ -154,7 +157,12 @@ const ProjectsQuery = z
 export async function publicProjects(params: Record<string, unknown>) {
   const input = ProjectsQuery.parse(params);
   const workspaceId = publicWorkspaceId();
-  const where = ["p.workspace_id = $1"];
+  const where = [
+    "p.workspace_id = $1",
+    "p.archived_at IS NULL",
+    "p.deleted_at IS NULL",
+    "p.merged_into_id IS NULL",
+  ];
   const values: unknown[] = [workspaceId];
   if (input.q) {
     values.push(`%${input.q}%`);

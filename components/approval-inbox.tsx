@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { PageHeading, Badge } from "./shared";
 import ProposeRecord from "./propose-record";
+import ManageRecord from "./manage-record";
 
 type Proposal = {
   id: string;
@@ -24,6 +25,30 @@ async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "operation_failed");
   return data;
+}
+
+const LIFECYCLE_ACTION_TYPES = new Set(["record.archive", "record.delete", "record.merge"]);
+
+// Archive/delete/merge proposals have no field diff (see server/approval-
+// engine.ts's createLifecycleProposal) — proposed_value is the action payload
+// itself, not changed columns, so it reads better as a sentence than as a
+// current/proposed table.
+function LifecycleSummary({ proposed }: { proposed: Record<string, unknown> }) {
+  if (proposed.action === "merge")
+    return (
+      <p>
+        Merge this record (<code>{String(proposed.sourceId)}</code>) into the
+        record this proposal targets, keeping both records' history and
+        moving every link onto the survivor.
+      </p>
+    );
+  return (
+    <p>
+      {proposed.action === "archive" ? "Archive" : "Delete"} this record (hides
+      it from public views and lists; nothing is actually removed from the
+      database).
+    </p>
+  );
 }
 
 function Diff({ current, proposed }: { current: Record<string, unknown>; proposed: Record<string, unknown> }) {
@@ -163,7 +188,10 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
         }
       />
       {error && <div role="alert">{error}</div>}
-      <ProposeRecord workspaceId={workspaceId} onCreated={load} />
+      <div style={{ display: "flex", gap: 8 }}>
+        <ProposeRecord workspaceId={workspaceId} onCreated={load} />
+        <ManageRecord workspaceId={workspaceId} onChanged={load} />
+      </div>
       {fetchSummary && (
         <ul>
           {fetchSummary.map((s, i) => (
@@ -208,7 +236,11 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
                   )}
                 </div>
               </div>
-              <Diff current={p.current_value} proposed={p.proposed_value} />
+              {LIFECYCLE_ACTION_TYPES.has(p.action_type) ? (
+                <LifecycleSummary proposed={p.proposed_value} />
+              ) : (
+                <Diff current={p.current_value} proposed={p.proposed_value} />
+              )}
               {!!p.evidence.length && (
                 <p>
                   Evidence:{" "}
@@ -250,15 +282,17 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
                   <button className="btn primary" onClick={() => approve(p.id)}>
                     Approve
                   </button>
-                  <button
-                    className="btn"
-                    onClick={() => {
-                      setEditing(p.id);
-                      setEditText(JSON.stringify(p.proposed_value, null, 2));
-                    }}
-                  >
-                    Edit then approve
-                  </button>
+                  {!LIFECYCLE_ACTION_TYPES.has(p.action_type) && (
+                    <button
+                      className="btn"
+                      onClick={() => {
+                        setEditing(p.id);
+                        setEditText(JSON.stringify(p.proposed_value, null, 2));
+                      }}
+                    >
+                      Edit then approve
+                    </button>
+                  )}
                   <button className="btn" onClick={() => dismiss(p.id)}>
                     Dismiss
                   </button>

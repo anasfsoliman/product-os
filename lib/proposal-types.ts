@@ -142,6 +142,33 @@ export const ProposedCreate = z.discriminatedUnion("entityTable", [
 ]);
 export type ProposedCreate = z.infer<typeof ProposedCreate>;
 
+// record.archive/record.delete/record.merge (action matrix L6/M1/M2): these act
+// on an EXISTING record identified by the proposal's targetId, but (unlike a
+// field-change) there is no "fields" diff to speak of — the payload is the
+// action itself. project_tasks can be archived/deleted individually but is not
+// independently mergeable (it moves with its project instead, see
+// server/approval-engine.ts's merge execution).
+const LIFECYCLE_ENTITY_TABLE = z.enum([
+  "backlog_requests",
+  "roadmap_features",
+  "projects",
+  "project_tasks",
+]);
+const MERGEABLE_ENTITY_TABLE = z.enum(["backlog_requests", "roadmap_features", "projects"]);
+
+export const ProposedLifecycle = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("archive"), entityTable: LIFECYCLE_ENTITY_TABLE }).strict(),
+  z.object({ action: z.literal("delete"), entityTable: LIFECYCLE_ENTITY_TABLE }).strict(),
+  z
+    .object({
+      action: z.literal("merge"),
+      entityTable: MERGEABLE_ENTITY_TABLE,
+      sourceId: z.string().uuid(),
+    })
+    .strict(),
+]);
+export type ProposedLifecycle = z.infer<typeof ProposedLifecycle>;
+
 export const ProposalEvidence = z
   .object({
     sourceRecordId: z.string().uuid().optional(),
@@ -159,7 +186,7 @@ export const ProposalCreateInput = z
     actionType: z.string().min(1),
     targetId: z.string().uuid().nullable(),
     targetVersion: z.number().int().nullable(),
-    change: z.union([ProposedChange, ProposedCreate]),
+    change: z.union([ProposedChange, ProposedCreate, ProposedLifecycle]),
     evidence: z.array(ProposalEvidence).default([]),
     idempotencyKey: z.string().min(1).max(200),
     batchId: z.string().uuid().nullable().optional(),

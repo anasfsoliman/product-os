@@ -31,6 +31,7 @@ import {
   batchApprove,
   listProposals,
   listWorkspaceProjects,
+  listWorkspaceRecords,
 } from "./approval-engine.ts";
 import { ownWorkspaceId, requireMember } from "./workspace-auth.ts";
 import {
@@ -464,6 +465,14 @@ export async function handle(req: Request, path: string[]) {
       result = await listWorkspaceProjects(
         user.id,
         z.string().uuid().parse(url.searchParams.get("workspaceId")),
+      );
+    } else if (req.method === "GET" && key === "workspace/records") {
+      result = await listWorkspaceRecords(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+        z
+          .enum(["backlog_requests", "roadmap_features", "projects", "project_tasks"])
+          .parse(url.searchParams.get("entityTable")),
       );
     } else if (req.method === "GET" && key === "workspace-proposals") {
       result = await listProposals(
