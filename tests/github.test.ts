@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { labelCatalogHash, issueLabelsHash } from "../lib/github-label-hash.ts";
+import { GithubStoryCreateInput } from "../lib/github-story-schema.ts";
 
 test("label hashes are order-independent (sorted before hashing)", () => {
   const a = [
@@ -21,6 +22,67 @@ test("label hashes change when the actual label set changes", () => {
   assert.notEqual(labelCatalogHash(before), labelCatalogHash(afterRename));
   assert.notEqual(labelCatalogHash(before), labelCatalogHash(afterAdd));
   assert.equal(issueLabelsHash(before), issueLabelsHash(before));
+});
+
+test("GithubStoryCreateInput accepts a minimal valid story and applies defaults", () => {
+  const parsed = GithubStoryCreateInput.parse({
+    repositoryFullName: "prepit/engine",
+    title: "Offline mode follow-up",
+    rationale: "Requested in the roadmap review.",
+  });
+  assert.equal(parsed.body, "");
+  assert.deepEqual(parsed.labels, []);
+  assert.equal(parsed.link, null);
+});
+
+test("GithubStoryCreateInput accepts an optional link to an existing shared record", () => {
+  const uuid = "00000000-0000-4000-8000-000000000001";
+  const parsed = GithubStoryCreateInput.parse({
+    repositoryFullName: "prepit/engine",
+    title: "Offline mode follow-up",
+    rationale: "x",
+    link: { linkedType: "feature", linkedId: uuid },
+  });
+  assert.deepEqual(parsed.link, { linkedType: "feature", linkedId: uuid });
+});
+
+test("GithubStoryCreateInput rejects a malformed repositoryFullName (not owner/repo)", () => {
+  assert.throws(() =>
+    GithubStoryCreateInput.parse({
+      repositoryFullName: "not-a-full-name",
+      title: "x",
+      rationale: "x",
+    }),
+  );
+});
+
+test("GithubStoryCreateInput rejects an empty title and an invented link type", () => {
+  assert.throws(() =>
+    GithubStoryCreateInput.parse({
+      repositoryFullName: "prepit/engine",
+      title: "",
+      rationale: "x",
+    }),
+  );
+  assert.throws(() =>
+    GithubStoryCreateInput.parse({
+      repositoryFullName: "prepit/engine",
+      title: "x",
+      rationale: "x",
+      link: { linkedType: "epic", linkedId: "00000000-0000-4000-8000-000000000001" },
+    }),
+  );
+});
+
+test("GithubStoryCreateInput is strict: rejects an unknown key", () => {
+  assert.throws(() =>
+    GithubStoryCreateInput.parse({
+      repositoryFullName: "prepit/engine",
+      title: "x",
+      rationale: "x",
+      assignee: "someone",
+    }),
+  );
 });
 
 function migrationSql(name: string) {
@@ -180,6 +242,72 @@ test("github_story_links: idempotent re-approval inserts no duplicate link", asy
     );
     assert.equal(
       (await q("SELECT count(*)::int AS n FROM github_story_links WHERE source_record_id=$1", [sr])).rows[0].n,
+      1,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+// server/github-writes.ts's executeGithubStoryCreate is "server-only" and can't
+// be imported into a test (matches this repo's established convention — see
+// tests/record-lifecycle.test.ts's executeMerge replication). This replicates
+// its exact insert sequence by hand against a real schema: a newly created
+// issue lands 'shared' immediately (same as a read-back fetched issue — only
+// the act of creating it was approval-gated), and the optional link is
+// idempotent on a repeated approval.
+test("github story creation: new issue lands shared immediately and its optional link is idempotent", async () => {
+  const { db, userId: a } = await migratedDbWithUser("a", "a@test");
+  try {
+    const q = async (sql: string, values: any[] = []) => db.query<any>(sql, values);
+    const ws = (
+      await q("SELECT workspace_id FROM workspace_members WHERE user_id=$1", [a])
+    ).rows[0].workspace_id;
+    const feature = (
+      await q("INSERT INTO roadmap_features(workspace_id,name) VALUES($1,'Offline mode') RETURNING id", [ws])
+    ).rows[0].id;
+
+    // Fabricated "GitHub REST create issue" response shape.
+    const issue = {
+      node_id: "ISSUE_NEW_1",
+      number: 42,
+      title: "Offline mode follow-up",
+      state: "open",
+      html_url: "https://github.com/prepit/engine/issues/42",
+    };
+    const labels = ["enhancement"];
+
+    const { rows: inserted } = await q(
+      `INSERT INTO source_records(owner_user_id,provider,external_id,title,excerpt,url,occurred_at,visibility,shared_by,shared_at)
+       VALUES($1,'github',$2,$3,$4,$5,now(),'shared',$1,now())
+       ON CONFLICT(owner_user_id,provider,external_id) DO UPDATE SET
+         title=EXCLUDED.title, excerpt=EXCLUDED.excerpt, url=EXCLUDED.url, visibility='shared'
+       RETURNING id`,
+      [
+        a,
+        "issue:" + issue.node_id,
+        issue.title,
+        JSON.stringify({ state: issue.state, labels }),
+        issue.html_url,
+      ],
+    );
+    const sourceRecordId = inserted[0].id;
+    const stored = (
+      await q("SELECT visibility FROM source_records WHERE id=$1", [sourceRecordId])
+    ).rows[0];
+    assert.equal(stored.visibility, "shared");
+
+    // Linking happens twice (re-approval replay) — must stay a single row.
+    await q(
+      "INSERT INTO github_story_links(source_record_id,linked_type,linked_id) VALUES($1,'feature',$2) ON CONFLICT DO NOTHING",
+      [sourceRecordId, feature],
+    );
+    await q(
+      "INSERT INTO github_story_links(source_record_id,linked_type,linked_id) VALUES($1,'feature',$2) ON CONFLICT DO NOTHING",
+      [sourceRecordId, feature],
+    );
+    assert.equal(
+      (await q("SELECT count(*)::int AS n FROM github_story_links WHERE source_record_id=$1", [sourceRecordId])).rows[0].n,
       1,
     );
   } finally {

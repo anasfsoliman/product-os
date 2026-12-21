@@ -8,7 +8,7 @@ credential/account to exercise end-to-end), or **Blocked/Not built** (an
 honest gap). Evidence cites the implementing file and, where applicable, the
 test that covers it. "Verified" below always means: re-run `npm run
 typecheck && npm test && npm run build` from this repo to reconfirm — these
-were last run clean as of the PM-chat record-creation commit (153/153 tests
+were last run clean as of the GitHub story-creation commit (159/159 tests
 passing).
 
 ## §3 Users and access
@@ -122,7 +122,7 @@ passing).
 | PM chat: shared workspace + own private sources, evidence-based | Verified | `server/chat.ts`; `app/chat`, live dev-server check |
 | Chat cannot bypass approval — a requested change is always re-validated | Verified | `lib/chat-tool-schema.ts`'s `validateChatProposal`; `tests/chat.test.ts` covers every rejection path (unknown action, non-approval action, entity mismatch, invented field value, SQL-identifier-shaped field name) |
 | Existing PRD builder / story generation / lifecycle tools preserved | Verified | Confirmed these were already template-based, not AI-backed, before this upgrade (`lib/domain.ts:589`) — untouched by this work |
-| Generated GitHub stories stay drafts until approved to post | **Not built** | Generating a *new* GitHub issue/story from Product OS (PRD action W1) has no execution path yet — only reading existing stories and applying labels to them are built |
+| Generated GitHub stories stay drafts until approved to post | Verified | `server/github-writes.ts`'s `prepareGithubStoryCreate`/`executeGithubStoryCreate` (PRD action W1), mirroring the existing label-apply/story-link `write_proposals` sealed-payload + `claimProposal` pattern rather than the generalized `proposals` engine (this is an external-provider write, not a change to one of the 4 shared entity tables). The created issue lands `visibility='shared'` immediately once posted (same as a read-back fetched issue — only the act of creating it, and its optional same-step link to an existing record, are approval-gated); the link target is verified as a real, active, non-archived record both at propose time and again at approval time. Input schema `lib/github-story-schema.ts` (kept outside the `"server-only"` file so it's directly unit-tested). Routes: `POST github/story/propose`, `POST github/story/approve`. `tests/github.test.ts`. No UI yet (same as label-apply before it — API/engine only); no live-credential GitHub API call was exercised in this environment (see the Setup-dependent row above). |
 
 ## §15 Migration and existing architecture
 

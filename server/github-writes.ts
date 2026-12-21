@@ -11,6 +11,7 @@ import {
   issueLabelsHash,
   type GithubLabel,
 } from "../lib/github-label-hash.ts";
+import { GithubStoryCreateInput } from "../lib/github-story-schema.ts";
 
 type LabelProposal = {
   kind: "github.label.apply";
@@ -201,5 +202,158 @@ export async function executeGithubLabelWrite(
       p.repositoryId,
     ]);
     client.release();
+  }
+}
+
+type StoryCreateProposal = {
+  kind: "github.story.create";
+  repositoryFullName: string;
+  title: string;
+  body: string;
+  labels: string[];
+  rationale: string;
+  link: { linkedType: "request" | "feature" | "project"; linkedId: string } | null;
+};
+
+const LINK_TABLE: Record<"request" | "feature" | "project", string> = {
+  request: "backlog_requests",
+  feature: "roadmap_features",
+  project: "projects",
+};
+
+// Generated GitHub stories stay drafts until approved to post (PRD action W1):
+// this only ever queues a sealed write_proposals row, identical in shape to the
+// label-apply/story-link proposals above — the real GitHub issue is created only
+// once executeGithubStoryCreate runs, which happens only after PM approval.
+export async function prepareGithubStoryCreate(user: string, body: unknown) {
+  const input = GithubStoryCreateInput.parse(body);
+  if (input.link) {
+    // Verified here, not merely at approval time, so a proposal is never even
+    // queued against a record that doesn't exist or is already
+    // archived/deleted/merged-away — re-checked again at approval below since
+    // the record's state can still change in between.
+    const { rows } = await db().query(
+      `SELECT id FROM ${LINK_TABLE[input.link.linkedType]}
+       WHERE id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL`,
+      [input.link.linkedId],
+    );
+    if (!rows.length) throw Error("not_found");
+  }
+  const proposal: StoryCreateProposal = {
+    kind: "github.story.create",
+    repositoryFullName: input.repositoryFullName,
+    title: input.title,
+    body: input.body,
+    labels: input.labels,
+    rationale: input.rationale,
+    link: input.link,
+  };
+  const id = randomUUID();
+  const hash = digest(JSON.stringify(proposal));
+  await db().query(
+    "INSERT INTO write_proposals(id,user_id,encrypted_payload,payload_hash) VALUES($1,$2,$3,$4)",
+    [id, user, seal(proposal, user + ":proposal"), hash],
+  );
+  await audit(user, "github.story.proposed", {
+    proposalId: id,
+    repositoryFullName: input.repositoryFullName,
+    title: input.title,
+  });
+  return { id, hash, proposal, expiresInMinutes: 15 };
+}
+
+export async function executeGithubStoryCreate(
+  user: string,
+  id: string,
+  hash: string,
+  approved: boolean,
+) {
+  if (approved !== true) throw Error("approval_required");
+  // claimProposal's atomic pending->executing transition is this flow's only
+  // double-execution guard: there is no pre-creation external id to probe for
+  // idempotency the way label-apply checks "is the label already on the issue"
+  // before writing. A crash between sending the POST and recording the result
+  // leaves the proposal stuck at 'executing' (not a silently retriable
+  // 'pending') rather than risking a second, duplicate GitHub issue.
+  const encrypted = await claimProposal(
+    (sql, values) => db().query(sql, values),
+    user,
+    id,
+    hash,
+    approved,
+  );
+  const p = unseal<StoryCreateProposal>(encrypted, user + ":proposal");
+  const [owner, repo] = p.repositoryFullName.split("/");
+  let sent = false;
+  try {
+    if (p.link) {
+      const target = await db().query(
+        `SELECT id FROM ${LINK_TABLE[p.link.linkedType]}
+         WHERE id=$1 AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL`,
+        [p.link.linkedId],
+      );
+      if (!target.rows.length) throw Error("conflict");
+    }
+    sent = true;
+    const issue = await githubRest(user, `/repos/${owner}/${repo}/issues`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: p.title,
+        body: p.body,
+        labels: p.labels.length ? p.labels : undefined,
+      }),
+    });
+    // GitHub facts land 'shared' immediately, same as a read-back fetched issue
+    // (PRD: displaying GitHub status/facts is Immediate) — only the act of
+    // *creating* the issue, and the optional link below, were approval-gated.
+    const { rows: inserted } = await db().query(
+      `INSERT INTO source_records(owner_user_id,provider,external_id,title,excerpt,url,occurred_at,visibility,shared_by,shared_at)
+       VALUES($1,'github',$2,$3,$4,$5,now(),'shared',$1,now())
+       ON CONFLICT(owner_user_id,provider,external_id) DO UPDATE SET
+         title=EXCLUDED.title, excerpt=EXCLUDED.excerpt, url=EXCLUDED.url, visibility='shared'
+       RETURNING id`,
+      [
+        user,
+        "issue:" + issue.node_id,
+        issue.title,
+        JSON.stringify({ state: issue.state, labels: p.labels }),
+        issue.html_url,
+      ],
+    );
+    const sourceRecordId = inserted[0].id;
+    if (p.link) {
+      await db().query(
+        "INSERT INTO github_story_links(source_record_id,linked_type,linked_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+        [sourceRecordId, p.link.linkedType, p.link.linkedId],
+      );
+    }
+    await db().query(
+      "UPDATE write_proposals SET status='succeeded',result=$3 WHERE id=$1 AND user_id=$2",
+      [id, user, JSON.stringify({ issueNumber: issue.number, url: issue.html_url, sourceRecordId })],
+    );
+    await audit(user, "github.story.succeeded", {
+      proposalId: id,
+      repositoryFullName: p.repositoryFullName,
+      issueNumber: issue.number,
+      url: issue.html_url,
+    });
+    return { status: "succeeded", issueNumber: issue.number, url: issue.html_url };
+  } catch (error) {
+    await db().query(
+      "UPDATE write_proposals SET status=$3 WHERE id=$1 AND user_id=$2",
+      [id, user, sent ? "uncertain" : "conflict"],
+    );
+    await audit(user, "github.story.stopped", {
+      proposalId: id,
+      status: sent ? "uncertain" : "conflict",
+    });
+    throw Error(
+      sent
+        ? "write_uncertain"
+        : error instanceof Error
+          ? error.message
+          : "conflict",
+    );
   }
 }

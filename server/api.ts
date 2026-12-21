@@ -42,6 +42,8 @@ import {
 import {
   prepareGithubLabelWrite,
   executeGithubLabelWrite,
+  prepareGithubStoryCreate,
+  executeGithubStoryCreate,
 } from "./github-writes.ts";
 import {
   unmatchedGithubStories,
@@ -257,6 +259,23 @@ export async function handle(req: Request, path: string[]) {
         .strict()
         .parse(body);
       result = await executeGithubLabelWrite(
+        user.id,
+        input.id,
+        input.hash,
+        input.approved,
+      );
+    } else if (req.method === "POST" && key === "github/story/propose") {
+      result = await prepareGithubStoryCreate(user.id, body);
+    } else if (req.method === "POST" && key === "github/story/approve") {
+      const input = z
+        .object({
+          id: z.string().uuid(),
+          hash: z.string().length(64),
+          approved: z.literal(true),
+        })
+        .strict()
+        .parse(body);
+      result = await executeGithubStoryCreate(
         user.id,
         input.id,
         input.hash,
