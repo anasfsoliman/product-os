@@ -32,6 +32,7 @@ import {
   listProposals,
   listWorkspaceProjects,
   listWorkspaceRecords,
+  getWorkspaceRecord,
 } from "./approval-engine.ts";
 import { ownWorkspaceId, requireMember } from "./workspace-auth.ts";
 import {
@@ -493,6 +494,15 @@ export async function handle(req: Request, path: string[]) {
         z
           .enum(["backlog_requests", "roadmap_features", "projects", "project_tasks"])
           .parse(url.searchParams.get("entityTable")),
+      );
+    } else if (req.method === "GET" && key === "workspace/record") {
+      result = await getWorkspaceRecord(
+        user.id,
+        z.string().uuid().parse(url.searchParams.get("workspaceId")),
+        z
+          .enum(["backlog_requests", "roadmap_features", "projects", "project_tasks"])
+          .parse(url.searchParams.get("entityTable")),
+        z.string().uuid().parse(url.searchParams.get("id")),
       );
     } else if (req.method === "GET" && key === "workspace/saved-views") {
       result = await listSavedViews(

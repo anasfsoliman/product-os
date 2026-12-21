@@ -548,6 +548,69 @@ export async function listWorkspaceRecords(
   return rows;
 }
 
+// Backs the "PM edits any field directly" UI (components/edit-record.tsx): the
+// current values of exactly the fields lib/edit-actions.ts's EDIT_ACTIONS
+// config can propose a change to, plus `version` (display/diffing only —
+// createProposal re-reads the real version itself at propose time, same as
+// every other field-change proposal; see its comment on why target_version is
+// never trusted from the client). "contributor" minimum, same as
+// listWorkspaceRecords — any workspace member may propose a change, not just
+// a PM (only *approving* one is PM-gated).
+export async function getWorkspaceRecord(
+  userId: string,
+  workspaceId: string,
+  entityTable: EntityTable,
+  id: string,
+) {
+  await requireMember(userId, workspaceId, "contributor");
+  if (entityTable === "project_tasks") {
+    const { rows } = await db().query(
+      `SELECT t.id, t.title, t.description, t.owner_user_id AS "ownerUserId",
+              t.due_date AS "dueDate", t.status, t.version
+       FROM project_tasks t JOIN projects p ON p.id=t.project_id
+       WHERE t.id=$1 AND p.workspace_id=$2 AND t.archived_at IS NULL AND t.deleted_at IS NULL`,
+      [id, workspaceId],
+    );
+    if (!rows.length) throw Error("not_found");
+    return rows[0];
+  }
+  if (entityTable === "backlog_requests") {
+    const { rows } = await db().query(
+      `SELECT id, title, status, assigned_pm_id AS "assignedPmId",
+              confirmed_delivery_date AS "confirmedDeliveryDate", version
+       FROM backlog_requests WHERE id=$1 AND workspace_id=$2
+       AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL`,
+      [id, workspaceId],
+    );
+    if (!rows.length) throw Error("not_found");
+    return rows[0];
+  }
+  if (entityTable === "roadmap_features") {
+    const { rows } = await db().query(
+      `SELECT id, name, status, priority, owner_user_id AS "ownerUserId",
+              target_date AS "targetDate", version
+       FROM roadmap_features WHERE id=$1 AND workspace_id=$2
+       AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL`,
+      [id, workspaceId],
+    );
+    if (!rows.length) throw Error("not_found");
+    return rows[0];
+  }
+  const { rows } = await db().query(
+    `SELECT id, name, public_description AS "publicDescription",
+            participating_teams AS "participatingTeams", status,
+            owner_user_id AS "ownerUserId", target_date_start AS "targetDateStart",
+            target_date_end AS "targetDateEnd", approved_summary AS "approvedSummary",
+            public_next_actions AS "publicNextActions",
+            private_commercial_notes AS "privateCommercialNotes", version
+     FROM projects WHERE id=$1 AND workspace_id=$2
+     AND archived_at IS NULL AND deleted_at IS NULL AND merged_into_id IS NULL`,
+    [id, workspaceId],
+  );
+  if (!rows.length) throw Error("not_found");
+  return rows[0];
+}
+
 export async function listProposals(
   userId: string,
   workspaceId: string,

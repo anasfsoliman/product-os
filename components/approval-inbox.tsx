@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { PageHeading, Badge } from "./shared";
 import ProposeRecord from "./propose-record";
 import ManageRecord from "./manage-record";
+import EditRecord from "./edit-record";
 
 type Proposal = {
   id: string;
@@ -190,6 +191,7 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
       {error && <div role="alert">{error}</div>}
       <div style={{ display: "flex", gap: 8 }}>
         <ProposeRecord workspaceId={workspaceId} onCreated={load} />
+        <EditRecord workspaceId={workspaceId} onChanged={load} />
         <ManageRecord workspaceId={workspaceId} onChanged={load} />
       </div>
       {fetchSummary && (

@@ -8,13 +8,12 @@ credential/account to exercise end-to-end), or **Blocked/Not built** (an
 honest gap). Evidence cites the implementing file and, where applicable, the
 test that covers it. "Verified" below always means: re-run `npm run
 typecheck && npm test && npm run build` from this repo to reconfirm — these
-were last run clean as of the saved-views commit (170/170 tests passing).
+were last run clean as of the direct field-edit UI commit (175/175 tests
+passing).
 
-Every item in §12's "View layouts" table is now Verified. The remaining
-documented gaps in this checklist are §7's row (a general "PM edits any field
-directly" UI, beyond the approval-gated/estimate-specific editing that already
-exists) and the standing §9 Setup-dependent row (real third-party
-credentials this environment doesn't have).
+Every item in this checklist is now Verified or Setup-dependent — the only
+remaining gap is the standing §9 Setup-dependent row (real GitHub App/
+ClickUp/Gmail/Read AI/Anthropic credentials this environment doesn't have).
 
 ## §3 Users and access
 
@@ -59,7 +58,7 @@ credentials this environment doesn't have).
 | 10-stage request / 9-stage feature lifecycle | Verified | CHECK constraints in migration `002` |
 | Confirmed-estimate → Pending timeline automation | Verified | `lib/estimate-transition.ts` + `server/estimates.ts`; full decision-table test in `tests/estimate-transition.test.ts` (this was a real gap, closed in commit `3e584a3`) |
 | GitHub story status is immediate, never approval-gated | Verified | `server/connectors/github.ts`'s `upsertSourceRecord` writes `visibility='shared'` directly, no proposal involved |
-| Stage-skip UI, direct PM status edit UI | **Not built** | The direct-edit API exists in principle via the approval engine for *approval-gated* changes and `server/estimates.ts` for estimates, but there is no general "PM edits any field directly" UI yet — part of the remaining-UI gap |
+| Stage-skip UI, direct PM status edit UI | Verified | `components/edit-record.tsx` (new): any workspace member can propose a field change on an existing backlog request/roadmap feature/project/project task — a record picker (`GET workspace/records`, pre-existing) + a "what to change" picker scoped to `lib/edit-actions.ts`'s config, then the current values of exactly that action's fields (`GET workspace/record` → `server/approval-engine.ts`'s new `getWorkspaceRecord`) pre-fill an editable form. Only fields the PM actually changed (diffed client-side against the fetched baseline) are sent as a normal approval-gated proposal via the existing `POST workspace-proposals` — no approval-engine changes needed, since `createProposal`'s field-change branch already re-reads the record's real version itself rather than trusting a client-supplied one. `lib/edit-actions.ts` deliberately covers only the fields each table's *registered* approval-gated field-change action types describe — excludes estimate fields (their own dedicated, intentionally-immediate `server/estimates.ts` flow), category assignment (automatic, rule-based), and `feature.delivery_summary_update`'s fields (mode `immediate` in the registry, not `approval` — routing those through this approval-gated form would misclassify them). Wired into the approval inbox alongside `ProposeRecord`/`ManageRecord`. `tests/edit-actions.test.ts` cross-checks every configured field key against the real `*Fields` zod schemas and the action registry, plus 2 PGlite tests for the underlying record-fetch queries (workspace-scoping, project_tasks' join-through-project scoping, archived-row exclusion). |
 
 ## §8 Project workflow
 
