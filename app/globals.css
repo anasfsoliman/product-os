@@ -248,29 +248,35 @@ svg {
   flex-direction: column;
   gap: 5px;
 }
-.sidebar nav button {
+.sidebar nav button,
+.sidebar nav a {
   display: flex;
   align-items: center;
   gap: 11px;
   padding: 11px 12px;
   border-radius: 6px;
   text-align: left;
+  text-decoration: none;
   font-size: 12px;
   width: 100%;
   color: var(--text-secondary);
 }
-.sidebar nav button:hover {
+.sidebar nav button:hover,
+.sidebar nav a:hover {
   background: var(--surface-subtle);
   color: var(--text-secondary);
 }
-.sidebar nav button.active {
+.sidebar nav button.active,
+.sidebar nav a.active {
   background: var(--surface-subtle);
   color: var(--text-secondary);
 }
-.sidebar nav button.active svg {
-  color: var(--text-secondary);
+.sidebar nav button.active svg,
+.sidebar nav a.active svg {
+  color: var(--teal);
 }
-.sidebar nav button > span:nth-child(2) {
+.sidebar nav button > span:nth-child(2),
+.sidebar nav a > span:nth-child(2) {
   flex: 1;
 }
 .nav-count {
@@ -1745,6 +1751,20 @@ input[type="checkbox"] {
 .segmented a.active {
   background: var(--surface);
   color: var(--text-secondary);
+  box-shadow: 0 1px 3px var(--border);
+}
+/* The link bar shared across Backlog/Roadmap/Projects/Approvals/Members —
+   every one of those renders as a fully standalone page, so this is the
+   only way to move between them without typing a URL. Slightly more visual
+   weight than a plain view-toggle .segmented control, since it's primary
+   navigation between five whole pages, not a secondary display option. */
+.workspace-nav {
+  margin-bottom: 16px;
+}
+.workspace-nav a.active {
+  background: var(--surface);
+  color: var(--teal);
+  font-weight: 600;
   box-shadow: 0 1px 3px var(--border);
 }
 .board-columns {
@@ -3547,11 +3567,13 @@ strong {
 .sidebar .workspace-switch {
   color: var(--text);
 }
-.sidebar nav button.active {
+.sidebar nav button.active,
+.sidebar nav a.active {
   color: var(--text);
   background: var(--surface-selected);
 }
-.sidebar nav button:hover {
+.sidebar nav button:hover,
+.sidebar nav a:hover {
   color: var(--text);
   background: var(--surface-subtle);
 }

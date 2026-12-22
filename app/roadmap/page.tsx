@@ -4,6 +4,8 @@ import { flattenSearchParams } from "@/lib/public-views";
 import { computeTimelinePositions } from "@/lib/roadmap-timeline";
 import ViewToggle from "@/components/view-toggle";
 import SavedViews from "@/components/saved-views";
+import WorkspaceNav from "@/components/workspace-nav";
+import { PageHeading } from "@/components/shared";
 import { resolvePmWorkspaceId } from "@/server/saved-views";
 export const metadata: Metadata = {
   title: "Roadmap · Product OS",
@@ -27,7 +29,8 @@ export default async function RoadmapPage({
   if (!data)
     return (
       <main className="panel">
-        <h1>Roadmap</h1>
+        <WorkspaceNav current="roadmap" showPrivate={!!pmWorkspaceId} />
+        <PageHeading eyebrow="Team workspace" title="Roadmap" />
         <p>
           This workspace has not been configured for public viewing yet. An
           admin needs to set PUBLIC_WORKSPACE_ID.
@@ -37,7 +40,8 @@ export default async function RoadmapPage({
 
   return (
     <main className="panel">
-      <h1>Roadmap</h1>
+      <WorkspaceNav current="roadmap" showPrivate={!!pmWorkspaceId} />
+      <PageHeading eyebrow="Team workspace" title="Roadmap" />
       <form>
         <input type="search" name="q" defaultValue={sp.q} placeholder="Search features" />
         <button type="submit">Search</button>

@@ -4,6 +4,7 @@ import { PageHeading, Badge } from "./shared";
 import ProposeRecord from "./propose-record";
 import ManageRecord from "./manage-record";
 import EditRecord from "./edit-record";
+import WorkspaceNav from "./workspace-nav";
 
 type Proposal = {
   id: string;
@@ -174,6 +175,7 @@ export default function ApprovalInbox({ workspaceId }: { workspaceId: string }) 
 
   return (
     <main className="panel">
+      <WorkspaceNav current="approvals" showPrivate />
       <PageHeading
         eyebrow="Approvals"
         title="Approval inbox"
