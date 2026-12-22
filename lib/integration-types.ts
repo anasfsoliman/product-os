@@ -1,5 +1,11 @@
 import { z } from "zod";
-export const Provider = z.enum(["notion", "clickup", "readai", "gmail"]);
+export const Provider = z.enum([
+  "notion",
+  "clickup",
+  "readai",
+  "gmail",
+  "github",
+]);
 export type Provider = z.infer<typeof Provider>;
 export const Mapping = z
   .object({

@@ -1,17 +1,49 @@
 import type { Provider, SourceItem } from "../../lib/integration-types.ts";
 import { safeLink } from "../../lib/integration-types.ts";
+
+// Durable per-connection checkpoint (persisted in connections.settings.checkpoint
+// by server/connectors/readonly.ts). cursorDate anchors the initial 60-day
+// lookback and then advances forward; pageToken resumes a single in-progress
+// paginated walk that got cut off, so a later run never silently skips content
+// between where one run stopped and the next run's default window would start.
+export type Checkpoint = { cursorDate: string | null; pageToken: string | null };
+const INITIAL_LOOKBACK_DAYS = 60;
+function defaultCursor() {
+  return new Date(Date.now() - INITIAL_LOOKBACK_DAYS * 86400000).toISOString();
+}
+function gmailDateQualifier(iso: string) {
+  const d = new Date(iso);
+  return (
+    "after:" +
+    d.getUTCFullYear() +
+    "/" +
+    String(d.getUTCMonth() + 1).padStart(2, "0") +
+    "/" +
+    String(d.getUTCDate()).padStart(2, "0")
+  );
+}
+
 export async function readContent(
   p: Exclude<Provider, "notion">,
   settings: any,
   get: (url: string) => Promise<any>,
+  checkpoint?: Checkpoint,
 ) {
   const items: SourceItem[] = [];
   let complete = true;
+  let nextCheckpoint: Checkpoint = checkpoint ?? { cursorDate: null, pageToken: null };
   if (p === "gmail") {
     if (!settings.query) throw Error("mapping_required");
+    const cursorDate = checkpoint?.cursorDate ?? defaultCursor();
+    // Mid-walk resume (a prior run's nextPageToken) takes priority over the
+    // date qualifier — Gmail's own pageToken already encodes "where we were".
+    const effectiveQuery = checkpoint?.pageToken
+      ? settings.query
+      : settings.query + " " + gmailDateQualifier(cursorDate);
+    const params = new URLSearchParams({ q: effectiveQuery, maxResults: "25" });
+    if (checkpoint?.pageToken) params.set("pageToken", checkpoint.pageToken);
     const result = await get(
-      "https://gmail.googleapis.com/gmail/v1/users/me/messages?" +
-        new URLSearchParams({ q: settings.query, maxResults: "25" }),
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages?" + params,
     );
     complete = !result.nextPageToken;
     const threadIds = [
@@ -29,6 +61,7 @@ export async function readContent(
           ),
         ),
     );
+    let maxSeen = cursorDate;
     for (const thread of threads) {
       for (const m of thread.messages || []) {
         const headers = m.payload?.headers || [];
@@ -40,6 +73,8 @@ export async function readContent(
             : (v?.parts || []).map(parts).join("\n");
         const text = parts(m.payload) || m.snippet || "";
         if (text.length > 12000) complete = false;
+        const date = new Date(Number(m.internalDate)).toISOString();
+        if (date > maxSeen) maxSeen = date;
         items.push({
           id: "gmail:" + m.id,
           provider: p,
@@ -47,12 +82,29 @@ export async function readContent(
           text: text.slice(0, 12000),
           url: "https://mail.google.com/mail/u/0/#all/" + thread.id,
           requester: h("from"),
-          date: new Date(Number(m.internalDate)).toISOString(),
+          date,
         });
       }
     }
+    // Only advance the cursor once a page walk is genuinely done (no
+    // nextPageToken) — a truncated page keeps the SAME cursorDate and stores
+    // Gmail's own pageToken instead, so the next run resumes mid-walk rather
+    // than restarting from the date qualifier and re-fetching the same window.
+    nextCheckpoint = result.nextPageToken
+      ? { cursorDate, pageToken: result.nextPageToken }
+      : { cursorDate: maxSeen, pageToken: null };
   } else if (p === "readai") {
-    const since = Date.now() - Number(settings.lookbackDays || 14) * 86400000;
+    // lookbackDays only shapes the FIRST (checkpoint-less) fetch — an explicit
+    // user setting there overrides the 60-day default for that one fetch;
+    // every fetch after that uses the real advancing cursor instead, ignoring
+    // lookbackDays entirely.
+    const cursorDate =
+      checkpoint?.cursorDate ??
+      new Date(
+        Date.now() -
+          Number(settings.lookbackDays || INITIAL_LOOKBACK_DAYS) * 86400000,
+      ).toISOString();
+    const since = new Date(cursorDate).getTime();
     const query = new URLSearchParams({
       limit: "10",
       "start_time_ms.gte": String(since),
@@ -62,7 +114,9 @@ export async function readContent(
     );
     const result = await get("https://api.read.ai/v1/meetings?" + query);
     complete = !result.has_more;
-    for (const m of result.data || [])
+    let maxSeenMs = new Date(cursorDate).getTime();
+    for (const m of result.data || []) {
+      if (m.start_time_ms > maxSeenMs) maxSeenMs = m.start_time_ms;
       items.push({
         id: "readai:" + m.id,
         provider: p,
@@ -76,6 +130,15 @@ export async function readContent(
         requester: m.owner?.email || "",
         date: new Date(m.start_time_ms).toISOString(),
       });
+    }
+    // ReadAI's API exposes has_more but no documented resumable page token here
+    // — a partial run keeps the same cursor (so the next run re-covers this
+    // window rather than skipping it); a complete run advances to the latest
+    // meeting start time actually seen.
+    nextCheckpoint = {
+      cursorDate: complete ? new Date(maxSeenMs).toISOString() : cursorDate,
+      pageToken: null,
+    };
   } else {
     if (!settings.teamId || !settings.assigneeId)
       throw Error("mapping_required");
@@ -132,5 +195,5 @@ export async function readContent(
     );
     if ((result.tasks || []).length > 20) complete = false;
   }
-  return { items, complete };
+  return { items, complete, nextCheckpoint };
 }

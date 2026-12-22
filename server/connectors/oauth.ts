@@ -21,6 +21,8 @@ export const permissions = {
   readai:
     "meeting:read; short-lived OAuth with refresh rotation. No meeting modifications.",
   gmail: "gmail.readonly (restricted). No mail mutation scopes.",
+  github:
+    "Read-only Projects + Issues/labels via a GitHub App (user-to-server OAuth). Board status, content and links are never written back — only label creation/application, and only after an approved proposal.",
 };
 function credentials(p: Provider) {
   const prefix = p === "readai" ? "READAI" : p.toUpperCase();
@@ -39,6 +41,7 @@ const tokenUrls = {
   clickup: "https://api.clickup.com/api/v2/oauth/token",
   gmail: "https://oauth2.googleapis.com/token",
   readai: "https://authn.read.ai/oauth2/token",
+  github: "https://github.com/login/oauth/access_token",
 };
 async function exchange(p: Provider, fields: Record<string, string>) {
   const creds = credentials(p);
@@ -48,6 +51,8 @@ async function exchange(p: Provider, fields: Record<string, string>) {
       p === "notion" || p === "clickup"
         ? "application/json"
         : "application/x-www-form-urlencoded",
+    // GitHub's token endpoint replies form-urlencoded unless explicitly asked for JSON.
+    ...(p === "github" ? { Accept: "application/json" } : {}),
   };
   if (basic)
     headers.Authorization =
@@ -80,6 +85,7 @@ export async function startOAuth(user: string, p: Provider) {
     clickup: "https://app.clickup.com/api",
     gmail: "https://accounts.google.com/o/oauth2/v2/auth",
     readai: process.env.READAI_AUTHORIZATION_URL || "",
+    github: "https://github.com/login/oauth/authorize",
   };
   if (p === "readai" && !auths.readai)
     throw Error("readai_registration_required");
@@ -119,6 +125,8 @@ export async function startOAuth(user: string, p: Provider) {
     ...(p === "readai"
       ? { scope: "openid email offline_access meeting:read" }
       : {}),
+    // GitHub App permissions come from the App's own registration + installation,
+    // not an OAuth scope param — no scope is sent for github.
     ...(["gmail", "readai"].includes(p)
       ? {
           code_challenge: Buffer.from(digest(verifier), "hex").toString(
@@ -239,6 +247,26 @@ export async function disconnect(user: string, p: Provider) {
                 ).toString("base64"),
             },
             body: JSON.stringify({ token: tokens.access_token }),
+          },
+          p,
+        );
+        remoteRevoked = true;
+      }
+      if (p === "github") {
+        const creds = credentials(p);
+        await jsonFetch(
+          `https://api.github.com/applications/${creds.client_id}/token`,
+          {
+            method: "DELETE",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization:
+                "Basic " +
+                Buffer.from(
+                  creds.client_id + ":" + creds.client_secret,
+                ).toString("base64"),
+            },
+            body: JSON.stringify({ access_token: tokens.access_token }),
           },
           p,
         );

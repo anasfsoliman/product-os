@@ -26,7 +26,7 @@ export async function tx<T>(fn: (client: pg.PoolClient) => Promise<T>) {
   }
 }
 export async function audit(
-  user: string,
+  user: string | null,
   action: string,
   metadata: Record<string, unknown> = {},
 ) {
@@ -42,4 +42,18 @@ export async function rateLimit(user: string, operation: string, max = 30) {
     [user, operation, bucket],
   );
   if (rows[0].count > max) throw Error("rate_limited");
+}
+// Mirrors rateLimit() for anonymous callers (no user_id to key on). bucketKey must
+// already be a hash, never a raw IP — see server/public-intake.ts.
+export async function publicRateLimit(
+  bucketKey: string,
+  operation: string,
+  max: number,
+) {
+  const bucket = Math.floor(Date.now() / 60000);
+  const { rows } = await db().query(
+    "INSERT INTO public_rate_limits(bucket_key,operation,bucket,count) VALUES($1,$2,$3,1) ON CONFLICT(bucket_key,operation,bucket) DO UPDATE SET count=public_rate_limits.count+1 RETURNING count",
+    [bucketKey, operation, bucket],
+  );
+  if (rows[0].count > max) throw Error("rate_limited_public");
 }

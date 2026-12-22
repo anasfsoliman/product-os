@@ -58,6 +58,22 @@ export function safeError(error: unknown) {
     "order_initialization_required",
     "order_batch_too_large",
     "order_rebalance_required",
+    "github_uses_dedicated_endpoints",
+    "model_response_invalid",
+    "stale_target",
+    "dependency_not_ready",
+    "not_found",
+    "invalid_entity_table",
+    "unknown_action_type",
+    "action_not_approval_gated",
+    "action_not_a_field_change",
+    "entity_table_mismatch",
+    "action_mismatch",
+    "duplicate_proposal",
+    "rate_limited_public",
+    "github_graphql_error",
+    "unsupported_format",
+    "last_admin_required",
   ];
   return error instanceof Error && known.includes(error.message)
     ? error.message

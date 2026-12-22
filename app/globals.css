@@ -1735,6 +1735,45 @@ input[type="checkbox"] {
   color: var(--text-secondary);
   box-shadow: 0 1px 3px var(--border);
 }
+.segmented a {
+  padding: 5px 10px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  border-radius: 4px;
+  text-decoration: none;
+}
+.segmented a.active {
+  background: var(--surface);
+  color: var(--text-secondary);
+  box-shadow: 0 1px 3px var(--border);
+}
+.board-columns {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.board-column {
+  min-width: 260px;
+  flex: 0 0 260px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.board-column h3 {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-secondary);
+  font-size: 11px;
+  display: flex;
+  justify-content: space-between;
+}
+.board-column-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
 .security-callout {
   display: flex;
   gap: 17px;
@@ -3483,7 +3522,7 @@ input[type="checkbox"] {
   --muted: var(--text-secondary);
   --line: var(--border);
   --canvas: var(--surface);
-  --teal: var(--text);
+  --teal: var(--teal-500);
   --teal-soft: var(--surface-subtle);
   --sidebar: var(--surface);
   --amber: var(--warning);
@@ -3776,6 +3815,7 @@ textarea::placeholder {
   --inverse-bg: #171717;
   --inverse-text: #ffffff;
   --overlay: #00000099;
+  --teal-500: #0f766e;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -3794,6 +3834,7 @@ textarea::placeholder {
   --inverse-bg: #f5f5f5;
   --inverse-text: #171717;
   --overlay: #000000bb;
+  --teal-500: #2dd4bf;
   color-scheme: dark;
 }
 .btn.primary,

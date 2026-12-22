@@ -1,5 +1,6 @@
 import "server-only";
 import { consumeFlow } from "./persistence.ts";
+import { ensureOwnWorkspace, consumePendingInvites } from "./workspace-auth.ts";
 import { cookies } from "next/headers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { db } from "./db.ts";
@@ -116,6 +117,14 @@ export async function loginFinish(url: URL) {
     "INSERT INTO app_users(subject,email) VALUES($1,$2) ON CONFLICT(subject) DO UPDATE SET email=EXCLUDED.email RETURNING id",
     [payload.sub, payload.email.toLowerCase()],
   );
+  // Join a workspace someone invited this email into (if any) BEFORE falling
+  // back to creating a brand-new one of their own — order matters, since
+  // ensureOwnWorkspace only creates a workspace when no membership exists yet.
+  // Migration 002 only backfills workspaces for users that existed at
+  // migration time; every login re-applies both of these, a no-op after the
+  // first time for a given user.
+  await consumePendingInvites(user.rows[0].id, payload.email.toLowerCase());
+  await ensureOwnWorkspace(user.rows[0].id, payload.email.toLowerCase());
   const sid = secret();
   await db().query(
     "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",

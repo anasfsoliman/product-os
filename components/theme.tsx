@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Sun, Moon, Monitor } from "lucide-react";
 export type Theme = "light" | "dark" | "system";
 export function ThemeControl() {
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<Theme>("dark");
   useEffect(() => {
     try {
       const stored = localStorage.getItem("product-os:theme");
