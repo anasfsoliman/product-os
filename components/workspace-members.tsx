@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { PageHeading, Field, Badge } from "./shared";
+import WorkspaceNav from "./workspace-nav";
 
 type Member = { user_id: string; role: string; email: string; display_name: string | null };
 type Invite = { id: string; email: string; role: string; created_at: string };
@@ -93,6 +94,7 @@ export default function WorkspaceMembers({ workspaceId }: { workspaceId: string 
 
   return (
     <main className="panel">
+      <WorkspaceNav current="members" showPrivate />
       <PageHeading eyebrow="Workspace" title="Members" />
       {error && <div role="alert">{error}</div>}
 

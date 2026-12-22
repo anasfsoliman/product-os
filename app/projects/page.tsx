@@ -5,6 +5,8 @@ import { groupByStatusOrdered } from "@/lib/board-view";
 import { PROJECT_STATUS } from "@/lib/proposal-types";
 import ViewToggle from "@/components/view-toggle";
 import SavedViews from "@/components/saved-views";
+import WorkspaceNav from "@/components/workspace-nav";
+import { PageHeading } from "@/components/shared";
 import { resolvePmWorkspaceId } from "@/server/saved-views";
 export const metadata: Metadata = {
   title: "Projects · Product OS",
@@ -28,7 +30,8 @@ export default async function ProjectsPage({
   if (!data)
     return (
       <main className="panel">
-        <h1>Projects</h1>
+        <WorkspaceNav current="projects" showPrivate={!!pmWorkspaceId} />
+        <PageHeading eyebrow="Team workspace" title="Projects" />
         <p>
           This workspace has not been configured for public viewing yet. An
           admin needs to set PUBLIC_WORKSPACE_ID.
@@ -38,7 +41,8 @@ export default async function ProjectsPage({
 
   return (
     <main className="panel">
-      <h1>Projects</h1>
+      <WorkspaceNav current="projects" showPrivate={!!pmWorkspaceId} />
+      <PageHeading eyebrow="Team workspace" title="Projects" />
       <form>
         <input type="search" name="q" defaultValue={sp.q} placeholder="Search projects" />
         <button type="submit">Search</button>

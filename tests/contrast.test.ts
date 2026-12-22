@@ -40,7 +40,7 @@ function contrast(a: string, b: string) {
 }
 function resolve(value: string, tokens: Record<string, string>): string {
   for (let i = 0; i < 10 && value?.includes("var("); i++)
-    value = value.replace(/var\((--[a-z-]+)\)/g, (_, k) => tokens[k]);
+    value = value.replace(/var\((--[a-z0-9-]+)\)/g, (_, k) => tokens[k]);
   return value;
 }
 for (const theme of ["light", "dark"])
@@ -58,6 +58,7 @@ for (const theme of ["light", "dark"])
       ".modal",
       ".risk-finding",
       '.drag-handle[data-dragging="true"]',
+      ".workspace-nav a.active",
     ]) {
       const r = rule(selector);
       assert.ok(

@@ -23,6 +23,11 @@ import {
   Box,
   PanelLeftClose,
   Menu,
+  Inbox,
+  Map,
+  FolderKanban,
+  ClipboardCheck,
+  Users,
 } from "lucide-react";
 import { ThemeControl } from "./theme";
 import { api } from "./server-client";
@@ -311,6 +316,33 @@ export default function ProductOS({
               );
             })}
           </nav>
+          {serverMode && (
+            <>
+              <div className="nav-caption">TEAM WORKSPACE</div>
+              <nav aria-label="Team workspace navigation">
+                <a href="/backlog">
+                  <Inbox size={17} />
+                  <span>Backlog</span>
+                </a>
+                <a href="/roadmap">
+                  <Map size={17} />
+                  <span>Roadmap</span>
+                </a>
+                <a href="/projects">
+                  <FolderKanban size={17} />
+                  <span>Projects</span>
+                </a>
+                <a href="/approvals">
+                  <ClipboardCheck size={17} />
+                  <span>Approvals</span>
+                </a>
+                <a href="/members">
+                  <Users size={17} />
+                  <span>Members</span>
+                </a>
+              </nav>
+            </>
+          )}
           <div className="sidebar-bottom">
             <div className="local-note">
               <ShieldCheck size={17} />

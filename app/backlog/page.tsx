@@ -5,6 +5,8 @@ import { groupByStatusOrdered } from "@/lib/board-view";
 import { REQUEST_STATUS } from "@/lib/proposal-types";
 import ViewToggle from "@/components/view-toggle";
 import SavedViews from "@/components/saved-views";
+import WorkspaceNav from "@/components/workspace-nav";
+import { PageHeading } from "@/components/shared";
 import { resolvePmWorkspaceId } from "@/server/saved-views";
 export const metadata: Metadata = {
   title: "Backlog · Product OS",
@@ -28,7 +30,8 @@ export default async function BacklogPage({
   if (!data)
     return (
       <main className="panel">
-        <h1>Backlog</h1>
+        <WorkspaceNav current="backlog" showPrivate={!!pmWorkspaceId} />
+        <PageHeading eyebrow="Team workspace" title="Backlog" />
         <p>
           This workspace has not been configured for public viewing yet. An
           admin needs to set PUBLIC_WORKSPACE_ID.
@@ -38,7 +41,8 @@ export default async function BacklogPage({
 
   return (
     <main className="panel">
-      <h1>Backlog</h1>
+      <WorkspaceNav current="backlog" showPrivate={!!pmWorkspaceId} />
+      <PageHeading eyebrow="Team workspace" title="Backlog" />
       <form>
         <input type="search" name="q" defaultValue={sp.q} placeholder="Search" />
         <select name="status" defaultValue={sp.status || ""}>

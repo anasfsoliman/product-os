@@ -20,13 +20,5 @@ const config: NextConfig = {
   },
   agentRules: false,
   distDir: process.env.PRODUCT_OS_BUILD_DIR || ".next",
-  // Temporary: lets the one-off /api/admin/migrate bootstrap route read the
-  // migration SQL files at runtime — they're never imported, so Next's file
-  // tracing wouldn't otherwise bundle them into that route's function.
-  // Remove alongside app/api/admin/migrate/route.ts once migrations have
-  // been applied to the real deployment.
-  outputFileTracingIncludes: {
-    "/api/admin/migrate": ["./db/migrations/**"],
-  },
 };
 export default config;
